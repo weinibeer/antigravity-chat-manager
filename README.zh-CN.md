@@ -89,13 +89,36 @@
 
 ## 快速安装
 
-### 方式一：Windows `.exe` 安装向导（Windows 推荐）
+### 方式一：Windows `.exe` 安装版使用教程（Windows 推荐）
 
-从 [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) 下载 **`AntigravityChatManager-1.1.0-Setup.exe`**（由 GitHub Actions 从公开源码自动编译并完成静默安装/卸载验证），直接双击一路下一步即可：
+**安装前准备**
+- 已安装 **Google Antigravity** 桌面版（`v2.36+`，已实测最新 `v2.37.0`）
+- 本机已安装 **Node.js `22.13+`** 并已加入系统 `PATH`（[nodejs.org](https://nodejs.org/)，插件直接使用内置 `node:sqlite`）
 
-- **免管理员权限**自动安装到 `%USERPROFILE%\.gemini\config\plugins\antigravity-chat-manager`。
-- 自动备份 `config.json` 并开启右侧 Sidecar 面板、检查 Node.js 22.13+，并注册到 Windows **设置 → 应用（控制面板卸载程序）**。
-- *说明：开源个人项目 `.exe` 未购买商业 EV 签名，首次运行可能触发 Windows SmartScreen 蓝屏提示，点「更多信息 → 仍要运行」即可（也可比对 `SHA256SUMS.txt` 或选用下方免签名脚本版）。*
+**安装步骤**
+1. **下载安装包**：前往 [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) 下载 **`AntigravityChatManager-1.1.0-Setup.exe`**（由 GitHub Actions 从公开源码自动编译，可自行对照 `SHA256SUMS.txt` 校验哈希）。
+2. **先完全退出 Antigravity** *（强烈建议）*：完全关闭桌面端 Antigravity，避免安装器修改 `config.json` 时与运行中的设置冲突。
+3. **运行安装程序**：直接双击 **`AntigravityChatManager-1.1.0-Setup.exe`**（**全程无需管理员 UAC 权限**）。
+   - *SmartScreen 提示说明*：开源个人项目未购买商业 EV 签名，首次双击可能会弹出 Windows 蓝屏提示「Windows 已保护你的电脑」，点击 **「更多信息」→「仍要运行」** 即可（也可改用下方免签名脚本安装版）。
+4. **向导一路下一步**：
+   - 勾选同意 MIT 协议（`I accept the agreement`）→ 点击 **Next** → **Install** → 等待 2 秒自动配置完成 → 点击 **Finish**。
+   - 安装器会自动完成以下操作：
+     - 将插件安装到 `%USERPROFILE%\.gemini\config\plugins\antigravity-chat-manager`
+     - 自动备份原配置为 `config.json.bak-antigravity-chat-manager`，并写入启用 `antigravity-chat-manager` 插件与 `antigravity-chat-manager/native` 右侧 Sidecar 面板
+     - 自动检测系统 `PATH` 中的 Node.js 是否满足 `22.13+`（不满足时弹窗提示）
+     - 注册标准 Windows 卸载入口到 **设置 → 应用 → 已安装的应用**
+5. **启动 Antigravity 并打开插件（两大入口）**：
+   - **左侧全局管理页**：点击 Antigravity 左侧栏 **Plugins → Antigravity Chat Manager**，进入宽屏分支管理视图。
+   - **会话右侧辅助侧栏**：打开任意一条会话 → 点击顶部右侧 **`+`** → 选择 **Antigravity Chat Manager**（支持 **`⚡` 一键派生**、时间线历史截断分支、右键原地重命名、全项目正文搜索、对话快览、防压缩交接卡与一键导出 Markdown）。
+   - 插件右上角可随时点击 **`EN / 中`** 实时切换中英文界面。
+
+**覆盖升级与干净卸载**
+- **升级新版**：直接双击新版 `AntigravityChatManager-x.y.z-Setup.exe` 覆盖安装即可，本地分支关系与笔记数据完全保留。
+- **卸载插件**：打开 Windows **设置 → 应用 → 已安装的应用**，搜索 **`Antigravity Chat Manager`** 点击 **卸载**，然后重启 Antigravity 即可。卸载程序不会删除你保存在 `%USERPROFILE%\.gemini\antigravity\plugin_data\antigravity-chat-manager` 中的本地分支笔记数据。
+
+> [!NOTE]
+> **如果安装时忘记关闭 Antigravity 怎么办？**
+> 为防止覆盖你正在使用的宿主配置，安装程序检测到 Antigravity 正在运行时会跳过自动改写 `config.json`。你可以重启 Antigravity 后在 **Customizations（自定义）→ Antigravity Chat Manager** 中手动确认开启；或者完全关闭 Antigravity 后重新双击跑一遍 `Setup.exe` 即可自动配齐。
 
 ### 方式二：跨平台一键脚本安装版（`installer.zip`）
 

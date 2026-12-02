@@ -89,13 +89,36 @@ Long AI coding and research sessions rarely move in a straight line. You try App
 
 ## Quick Start
 
-### Option 1: Windows `.exe` Installer (Recommended for Windows)
+### Option 1: Windows `.exe` Installer Walkthrough (Recommended for Windows)
 
-Download **`AntigravityChatManager-1.1.0-Setup.exe`** from [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) (built reproducibly via GitHub Actions) and double-click to run:
+**Prerequisites**
+- **Google Antigravity** `v2.36+` (verified on latest `v2.37.0`)
+- **Node.js `22.13+`** installed and available on your system `PATH` ([nodejs.org](https://nodejs.org/), uses built-in `node:sqlite`)
 
-- Installs cleanly into `%USERPROFILE%\.gemini\config\plugins\antigravity-chat-manager` (**no admin/UAC required**).
-- Automatically backs up `config.json`, enables the Sidecar panel, checks Node.js 22.13+, and registers a native Windows uninstaller under **Settings → Apps**.
-- *Note: Because this is an unsigned indie open-source release, Windows SmartScreen may show a prompt on first launch — click **More info → Run anyway**, verify against `SHA256SUMS.txt`, or use Option 2 below.*
+**Step-by-Step Installation**
+1. **Download the installer**: Go to [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) and download **`AntigravityChatManager-1.1.0-Setup.exe`** (compiled reproducibly by GitHub Actions; you can optionally verify its SHA-256 hash against `SHA256SUMS.txt`).
+2. **Quit Google Antigravity first** *(recommended)*: Close Antigravity completely so the installer can safely enable the right-side Sidecar panel in `config.json` without conflicting with live app settings.
+3. **Run the installer**: Double-click **`AntigravityChatManager-1.1.0-Setup.exe`** (**no admin / UAC required**).
+   - *SmartScreen notice*: Because this is an unsigned indie open-source `.exe`, Windows SmartScreen may show "Windows protected your PC" on first run — click **More info → Run anyway** (or use Option 2's script installer below).
+4. **Complete the setup wizard**:
+   - Accept the MIT license (`I accept the agreement`) → click **Next** → **Install** → **Finish**.
+   - What it does automatically:
+     - Installs plugin files to `%USERPROFILE%\.gemini\config\plugins\antigravity-chat-manager`
+     - Creates a backup at `%USERPROFILE%\.gemini\config\config.json.bak-antigravity-chat-manager` and enables both `antigravity-chat-manager` and `antigravity-chat-manager/native` (Sidecar)
+     - Checks whether Node.js `22.13+` is available on `PATH` and warns if an upgrade is needed
+     - Registers a standard Windows uninstaller under **Settings → Apps → Installed apps**
+5. **Open Antigravity and start using both views**:
+   - **Global full-page view**: Click **Plugins → Antigravity Chat Manager** in the left sidebar.
+   - **In-chat auxiliary side pane**: Open any conversation → click **`+`** at the top-right → select **Antigravity Chat Manager** (for `⚡` instant fork, turn timeline branching, in-place rename, full-text search, chat preview, and Markdown export).
+   - Click **`EN / 中`** in the top-right corner of the plugin header at any time to switch interface language.
+
+**Upgrade & Uninstall**
+- **Upgrade**: Simply run a newer `AntigravityChatManager-x.y.z-Setup.exe` over the existing installation (your local branch notes and SQLite data are preserved).
+- **Uninstall**: Open Windows **Settings → Apps → Installed apps**, search **`Antigravity Chat Manager`**, and click **Uninstall**, then restart Antigravity. Your local branch notes in `%USERPROFILE%\.gemini\antigravity\plugin_data\antigravity-chat-manager` are kept safe unless you delete them manually.
+
+> [!NOTE]
+> **Installed while Antigravity was still running?**
+> To protect your live settings, the installer skips editing `config.json` when Antigravity is open. After restarting Antigravity, open **Customizations → Antigravity Chat Manager** to make sure it is enabled — or quit Antigravity completely and re-run `Setup.exe` once.
 
 ### Option 2: Cross-Platform Script Installer (`installer.zip`)
 
