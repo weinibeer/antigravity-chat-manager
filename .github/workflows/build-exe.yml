@@ -1,0 +1,111 @@
+name: Build Windows Installer (.exe)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to attach assets (e.g. v1.1.0)'
+        required: false
+        default: 'v1.1.0'
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies, build, test, and package ZIPs
+        shell: pwsh
+        run: |
+          npm ci
+          npm run build
+          npm test
+          npm run package
+
+      - name: Compile Inno Setup Windows installer (.exe)
+        shell: pwsh
+        run: |
+          $ver = (Get-Content plugin.json -Raw | ConvertFrom-Json).version
+          $iscc = @(
+            'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+            'C:\Program Files\Inno Setup 6\ISCC.exe',
+            (Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
+          ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          }
+          & $iscc "/DAppVersion=$ver" "scripts\installer.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit $LASTEXITCODE" }
+          $exe = "release\AntigravityChatManager-$ver-Setup.exe"
+          if (-not (Test-Path $exe)) { throw "Missing $exe" }
+          $exeHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          Add-Content -LiteralPath 'release\SHA256SUMS.txt' -Value "$exeHash  AntigravityChatManager-$ver-Setup.exe" -Encoding UTF8
+          Get-Content 'release\SHA256SUMS.txt'
+
+      - name: E2E test silent install & uninstall of Setup.exe
+        shell: pwsh
+        run: |
+          $ver = (Get-Content plugin.json -Raw | ConvertFrom-Json).version
+          $exe = Resolve-Path "release\AntigravityChatManager-$ver-Setup.exe"
+          $fakeHome = Join-Path $env:TEMP ('acm-exe-e2e-' + [guid]::NewGuid().ToString('N'))
+          $fakeCfgDir = Join-Path $fakeHome '.gemini\config'
+          New-Item -ItemType Directory -Path $fakeCfgDir -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $fakeCfgDir 'config.json') -Value '{"userSettings":{"keepMe":true}}' -Encoding UTF8
+
+          $origProfile = $env:USERPROFILE
+          $env:USERPROFILE = $fakeHome
+          try {
+            $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Setup.exe exited with $($p.ExitCode)" }
+
+            $pluginDir = Join-Path $fakeCfgDir 'plugins\antigravity-chat-manager'
+            if (-not (Test-Path (Join-Path $pluginDir 'plugin.json'))) { throw 'Missing plugin.json' }
+            if (-not (Test-Path (Join-Path $pluginDir 'dist\server.cjs'))) { throw 'Missing dist/server.cjs' }
+            if (-not (Test-Path (Join-Path $pluginDir 'sidecars\native\main.mjs'))) { throw 'Missing sidecars/native/main.mjs' }
+            if (Test-Path (Join-Path $pluginDir 'unins000.exe')) { throw 'Uninstaller leaked into plugin dir!' }
+
+            $cfg = Get-Content (Join-Path $fakeCfgDir 'config.json') -Raw | ConvertFrom-Json
+            if ($cfg.userSettings.keepMe -ne $true) { throw 'Existing userSettings lost!' }
+            if ($cfg.plugins.'antigravity-chat-manager'.enabled -ne $true -or $cfg.sidecars.'antigravity-chat-manager/native'.enabled -ne $true) {
+              throw 'Plugin/sidecar not enabled in config.json!'
+            }
+            Write-Output 'Setup.exe silent install E2E PASSED!'
+
+            $regKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8E9A5D1B-4C72-4D90-9A15-6F31E8B4A7C2}_is1'
+            if (-not (Test-Path $regKey)) { throw "Uninstall registry key not found: $regKey" }
+            $unins = ((Get-ItemProperty -Path $regKey).UninstallString).Trim('"')
+            Write-Output "Registered Windows Uninstaller: $unins"
+            if (-not (Test-Path $unins)) { throw "Uninstaller not found at $unins" }
+            $u = Start-Process -FilePath $unins -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+            if ($u.ExitCode -ne 0) { throw "Uninstaller exited with $($u.ExitCode)" }
+            Start-Sleep -Seconds 2
+            if (Test-Path $pluginDir) { throw 'Plugin dir not removed after uninstall!' }
+            Write-Output 'Setup.exe silent uninstall E2E PASSED!'
+          } finally {
+            $env:USERPROFILE = $origProfile
+            Remove-Item -LiteralPath $fakeHome -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload Setup.exe, ZIPs, and SHA256SUMS.txt to GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = if ('${{ github.event_name }}' -eq 'release') { '${{ github.event.release.tag_name }}' } else { '${{ inputs.tag }}' }
+          $ver = (Get-Content plugin.json -Raw | ConvertFrom-Json).version
+          gh release upload $tag `
+            "release\AntigravityChatManager-$ver-Setup.exe" `
+            "release\AntigravityChatManager-$ver-installer.zip" `
+            "release\AntigravityChatManager-$ver-plugin.zip" `
+            "release\SHA256SUMS.txt" --clobber

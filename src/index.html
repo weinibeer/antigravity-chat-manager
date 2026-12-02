@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antigravity Chat Manager</title>
+  <style>/* APP_CSS */</style>
+  <!-- HOST_PRELOAD -->
+</head>
+<body>
+  <header class="toolbar">
+    <div class="heading brand">
+      <span id="logo" class="logo" aria-hidden="true"></span>
+      <h1 data-i18n="appTitle">Antigravity 会话管理</h1>
+    </div>
+    <div class="heading toolbar-actions">
+      <button id="lang-toggle" type="button" class="pill-button lang-toggle" data-i18n="langToggle" data-i18n-title="langToggleTitle" title="Switch to English">EN</button>
+      <button id="refresh" type="button" class="icon-button" data-i18n-aria="refreshList" data-i18n-title="refreshList" aria-label="刷新会话列表" title="刷新会话列表"></button>
+      <details id="project-more" class="action-menu">
+        <summary class="icon-button" data-i18n-aria="moreActions" data-i18n-title="moreActions" aria-label="更多项目操作" title="更多项目操作"></summary>
+        <div class="menu-items">
+          <button id="open-report" type="button" class="text-button" disabled><span data-i18n="exportReport">导出项目决策摘要</span></button>
+          <button id="open-project-export" type="button" class="text-button" disabled><span data-i18n="exportProjectArchive">导出项目完整对话归档 (MD)</span></button>
+          <button id="open-backup" type="button" class="text-button" disabled><span data-i18n="backupRestore">备份与恢复分支记录</span></button>
+          <div class="menu-divider"></div>
+          <button id="find-active" type="button" class="text-button" hidden><span data-i18n="findActive">在列表中找到当前会话</span></button>
+          <button id="transfer-current" type="button" class="text-button" hidden><span data-i18n="crossProjectCopy">跨项目复制与核对</span></button>
+          <button id="open-fork" type="button" class="text-button" disabled><span data-i18n="importReceipt">导入分支登记凭证</span></button>
+          <button id="open-native-fork" type="button" class="text-button"><span data-i18n="continueNativeFork">继续手动登记分支</span></button>
+        </div>
+      </details>
+    </div>
+  </header>
+
+  <main>
+    <section id="chat-strip" class="chat-strip" aria-labelledby="chat-context-label" hidden>
+      <div class="chat-context">
+        <span id="chat-context-label" class="live-eyebrow"><span class="live-dot" aria-hidden="true"></span><span data-i18n="currentChat">当前会话</span></span>
+        <p id="chat-context"></p>
+      </div>
+      <div class="fork-split">
+        <button type="button" id="quick-fork" class="icon-button quick-fork-btn" data-i18n-aria="quickFork" data-i18n-title="quickForkTitle" aria-label="一键派生" title="从当前最新进度一键创建分支" disabled></button>
+        <button type="button" id="create-current" class="primary" data-i18n-aria="createBranchAria" aria-label="从当前会话创建分支" disabled><span data-i18n="createBranch">创建分支</span></button>
+      </div>
+    </section>
+
+    <div id="banner" role="status" aria-live="polite" data-i18n="loading">正在加载…</div>
+
+    <div class="workspace-tools">
+      <div class="filters">
+        <div class="project-select-wrap">
+          <span id="project-icon" class="field-icon" aria-hidden="true"></span>
+          <select id="projects" data-i18n-aria="projectLabel" aria-label="项目"></select>
+        </div>
+        <div class="search-box">
+          <span id="search-icon" class="field-icon" aria-hidden="true"></span>
+          <input id="query" data-i18n-aria="searchAria" data-i18n-placeholder="searchPlaceholder" aria-label="搜索" type="search" placeholder="搜索会话或备注 (/)" autocomplete="off" maxlength="512">
+          <button id="query-clear" type="button" class="search-clear" data-i18n-aria="clearSearch" aria-label="清空" hidden></button>
+          <button id="search-fulltext" type="button" class="search-mode-btn" aria-pressed="false" data-i18n="fulltextToggle" data-i18n-title="fulltextToggleTitle" title="切换全项目聊天正文全文搜索（纯本地零消耗）">正文</button>
+        </div>
+      </div>
+
+      <div class="view-bar">
+        <div class="view-nav" role="group" aria-label="项目视图">
+          <button type="button" id="view-tree" aria-pressed="true"><span data-i18n="viewTree">会话列表</span><span id="list-count" class="tab-badge" aria-live="polite"></span></button>
+          <button type="button" id="view-graph" aria-pressed="false"><span data-i18n="viewGraph">分支图</span></button>
+          <button type="button" id="view-review" aria-pressed="false"><span data-i18n="viewReview">分支整理</span><span id="review-badge" class="tab-badge" hidden></span></button>
+        </div>
+        <button type="button" id="open-compare" class="pill-button compare-trigger" disabled><span data-i18n="compareBtn">比较会话</span></button>
+      </div>
+    </div>
+
+    <div class="workspace" data-view="tree">
+      <section class="tree-panel">
+        <div id="tree-toolbar" class="panel-subbar">
+          <div id="tree-status-chips" class="chip-strip" role="group" aria-label="按状态筛选"></div>
+          <div class="subbar-actions">
+            <button id="tree-archived-toggle" type="button" class="pill-button archived-pill" aria-pressed="false" data-i18n-title="showArchivedTitle" title="显示 / 隐藏已归档分支" hidden></button>
+            <button id="tree-sort-mode" type="button" class="icon-button mini-icon" aria-pressed="false" data-i18n-title="sortHierarchyTitle" title="当前：分支层级视图（点击切换按时间分组）"></button>
+            <span id="tree-fold-group" class="subbar-actions">
+              <button id="tree-expand-all" type="button" class="icon-button mini-icon" data-i18n-aria="expandAll" data-i18n-title="expandAll" aria-label="全部展开" title="全部展开"></button>
+              <button id="tree-collapse-all" type="button" class="icon-button mini-icon" data-i18n-aria="collapseAll" data-i18n-title="collapseAll" aria-label="全部折叠" title="全部折叠"></button>
+            </span>
+          </div>
+        </div>
+        <div id="fulltext-panel" class="fulltext-panel" hidden>
+          <p id="fulltext-status" class="meta" role="status"></p>
+          <ul id="fulltext-results" class="fulltext-list" aria-label="正文命中列表"></ul>
+        </div>
+        <ul id="tree" aria-label="分支树"></ul>
+
+        <section id="graph" aria-label="分支关系" hidden>
+          <div class="graph-bar">
+            <p id="graph-status" class="meta" role="status"></p>
+            <div id="graph-controls" role="group" aria-label="分支图缩放和定位"><output id="graph-zoom" aria-label="缩放比例"></output></div>
+          </div>
+          <div id="graph-viewport" role="region" aria-label="分支图画布" tabindex="0">
+            <div id="graph-bounds"><div id="graph-scene"></div></div>
+          </div>
+        </section>
+
+        <section id="review" aria-label="整理记录" hidden>
+          <div id="review-queues" class="review-queues" role="group" aria-label="整理队列"></div>
+          <div class="review-filters">
+            <select id="review-status" data-i18n-aria="filterStatus" aria-label="筛选状态"></select>
+            <label class="check-pill"><input type="checkbox" id="review-missing"><span data-i18n="onlyMissingOutcome">仅待补结论</span></label>
+          </div>
+          <div class="review-summary">
+            <p id="review-count" class="meta" aria-live="polite"></p>
+            <div class="review-actions">
+              <button id="bulk-mode" class="pill-button" type="button" aria-pressed="false"></button>
+              <button id="undo-open" class="text-button compact-btn" type="button"><span data-i18n="undoLastBulk">撤销上次批量改状态</span></button>
+            </div>
+          </div>
+          <div id="bulk-bar" hidden>
+            <div class="actions">
+              <button id="bulk-all" type="button" class="text-button compact-btn" data-i18n="bulkAll">全选筛选结果</button>
+              <button id="bulk-clear" type="button" class="text-button compact-btn" data-i18n="bulkClear">清空选择</button>
+              <span id="bulk-count" role="status" class="meta"></span>
+              <button id="bulk-open" type="button" class="primary compact-btn" disabled></button>
+            </div>
+            <p id="bulk-feedback" class="meta" role="status"></p>
+          </div>
+          <ul id="review-list" class="review-list" aria-label="决策清单"></ul>
+        </section>
+      </section>
+
+      <section class="detail" aria-label="分支详情">
+        <button id="detail-back" type="button" class="text-button back-button"><span data-i18n="backToTree">返回会话列表</span></button>
+        <div id="detail"></div>
+      </section>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-text"></span>
+    <button id="toast-action" type="button" class="toast-action" hidden></button>
+  </div>
+
+  <!-- Floating Node Context Menu -->
+  <div id="node-context-menu" class="context-menu" role="menu" hidden></div>
+
+  <!-- Export Chat Markdown Dialog -->
+  <dialog id="export-chat-dialog" aria-labelledby="export-chat-heading">
+    <div class="section-bar dialog-head">
+      <h2 id="export-chat-heading" data-i18n="exportDialogTitle">导出聊天记录 (Markdown)</h2>
+      <button id="export-chat-close" class="icon-button" aria-label="关闭" type="button"></button>
+    </div>
+    <p id="export-chat-target" class="source-pill"></p>
+    <div class="form">
+      <label><span data-i18n="exportScopeLabel">导出范围</span>
+        <select id="export-chat-scope">
+          <option value="single" data-i18n="exportScopeSingle">当前会话</option>
+          <option value="subtree" data-i18n="exportScopeSubtree">当前分支及全部子分支</option>
+          <option value="project" data-i18n="exportScopeProject">整个项目（含 Mermaid 拓扑）</option>
+        </select>
+      </label>
+      <textarea id="export-chat-output" rows="12" readonly spellcheck="false" aria-label="Markdown"></textarea>
+      <p id="export-chat-status" class="meta" role="status"></p>
+      <div class="actions dialog-footer">
+        <button id="export-chat-copy" class="text-button" type="button" disabled><span data-i18n="exportCopyBtn">复制 Markdown</span></button>
+        <button id="export-chat-download" class="text-button" type="button" disabled><span data-i18n="exportDownloadBtn">下载 .md</span></button>
+        <button id="export-chat-save" class="primary" type="button" disabled><span data-i18n="exportSaveBtn">保存到插件目录</span></button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Clean Handoff Dialog -->
+  <dialog id="handoff-dialog" aria-labelledby="handoff-dialog-heading">
+    <div class="section-bar dialog-head">
+      <h2 id="handoff-dialog-heading" data-i18n="handoffDialogTitle">防压缩干净交接卡</h2>
+      <button id="handoff-dialog-close" class="icon-button" aria-label="关闭" type="button"></button>
+    </div>
+    <p id="handoff-dialog-meta" class="meta" data-i18n="handoffDialogHint">复制后粘贴到新开会话，彻底摆脱原会话中途压缩与规范失忆（不会自动发送）。</p>
+    <div class="form">
+      <textarea id="handoff-dialog-output" rows="13" spellcheck="false" aria-label="Clean Handoff"></textarea>
+      <p id="handoff-dialog-status" class="meta" role="status"></p>
+      <div class="actions dialog-footer">
+        <button id="handoff-dialog-select" class="text-button" type="button" data-i18n="compareDraftSelect">选中文本</button>
+        <button id="handoff-dialog-copy" class="primary" type="button" disabled><span data-i18n="handoffCopyBtn">复制交接卡</span></button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- In-Place Rename Dialog -->
+  <dialog id="rename-dialog" aria-labelledby="rename-dialog-heading">
+    <div class="section-bar dialog-head">
+      <h2 id="rename-dialog-heading" data-i18n="renameDialogTitle">重命名会话</h2>
+      <button id="rename-dialog-close" class="icon-button" aria-label="关闭" type="button"></button>
+    </div>
+    <form id="rename-form" class="form">
+      <label><span data-i18n="renameInputLabel">新的会话名称</span>
+        <input id="rename-input" type="text" maxlength="120" required autocomplete="off">
+      </label>
+      <p id="rename-status" class="meta" role="status"></p>
+      <div class="actions dialog-footer">
+        <button id="rename-submit" class="primary" type="submit" data-i18n="renameSubmit">保存名称</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Compare Dialog -->
+  <dialog id="comparison" aria-labelledby="compare-heading">
+    <div class="section-bar dialog-head">
+      <h2 id="compare-heading" data-i18n="compareHeading">比较两条会话</h2>
+      <button id="close-compare" class="icon-button" data-i18n-aria="compareClose" data-i18n-title="compareClose" aria-label="关闭比较" title="关闭比较" type="button"></button>
+    </div>
+    <div class="compare-picker">
+      <label><span data-i18n="compareLeft">左侧会话</span><select id="compare-left"></select></label>
+      <button id="compare-swap" type="button" class="icon-button swap-btn" data-i18n-aria="compareSwap" data-i18n-title="compareSwap" aria-label="互换左右会话" title="互换左右会话"></button>
+      <label><span data-i18n="compareRight">右侧会话</span><select id="compare-right"></select></label>
+    </div>
+    <div id="compare-modes" class="view-switch compact" role="group" aria-label="比较内容">
+      <button id="compare-notes" type="button" aria-pressed="true" data-i18n="compareNotesTab">目标与结论</button>
+      <button id="compare-chat" type="button" aria-pressed="false" data-i18n="compareChatTab">聊天正文</button>
+    </div>
+    <section id="notes-compare">
+      <div class="compare-tools">
+        <p id="compare-relation" class="meta relation-pill"></p>
+        <label class="check-label"><input type="checkbox" id="compare-only"><span data-i18n="compareOnlyDiff">只看差异</span></label>
+      </div>
+      <div id="compared"></div>
+    </section>
+    <section id="transcript-compare" hidden>
+      <div class="actions transcript-bar">
+        <button id="transcript-local" class="primary compact-btn" type="button" hidden data-i18n="compareRunLocal">读取并比较聊天正文</button>
+        <button id="transcript-draft-show" class="pill-button" type="button" disabled data-i18n="compareGenDraft">生成上下文草稿</button>
+      </div>
+      <details id="transcript-files" class="fork-fields">
+        <summary data-i18n="compareFromFiles">从日志文件比较</summary>
+        <div class="transcript-columns">
+          <label><span id="transcript-title-0"></span><input id="transcript-file-0" type="file" accept=".jsonl"></label>
+          <label><span id="transcript-title-1"></span><input id="transcript-file-1" type="file" accept=".jsonl"></label>
+        </div>
+        <details>
+          <summary data-i18n="compareLocalPaths">本机会话日志路径</summary>
+          <label><span data-i18n="compareLeftPath">左侧路径</span><input id="transcript-path-0" readonly spellcheck="false"></label>
+          <label><span data-i18n="compareRightPath">右侧路径</span><input id="transcript-path-1" readonly spellcheck="false"></label>
+        </details>
+        <div class="actions">
+          <button id="transcript-run" class="text-button" type="button" disabled data-i18n="compareRunFiles">比较所选文件</button>
+        </div>
+      </details>
+      <p id="transcript-status" class="meta" role="status"></p>
+      <div id="transcript-result" class="transcript-columns"></div>
+      <div id="transcript-draft-box" class="transcript-draft" hidden>
+        <label><span data-i18n="compareDraftLabel">上下文草稿（不会自动发送）</span><textarea id="transcript-draft" rows="9" spellcheck="false"></textarea></label>
+        <div class="actions">
+          <button id="transcript-draft-select" class="text-button" type="button" data-i18n="compareDraftSelect">选中文本</button>
+          <button id="transcript-copy" class="primary compact-btn" type="button" data-i18n="compareDraftCopy">复制草稿</button>
+          <label id="transcript-recipient" hidden><span data-i18n="compareTargetChat">要打开的会话</span><select id="transcript-target"></select></label>
+          <button id="transcript-open" class="text-button" type="button" hidden data-i18n="compareOpenSelected">打开所选会话</button>
+        </div>
+      </div>
+    </section>
+  </dialog>
+
+  <!-- Backup Dialog -->
+  <dialog id="backup-dialog" aria-labelledby="backup-heading">
+    <div class="section-bar dialog-head">
+      <h2 id="backup-heading" data-i18n="backupHeading">备份与恢复分支记录</h2>
+      <button id="close-backup" class="icon-button" data-i18n-aria="backupClose" data-i18n-title="backupClose" aria-label="关闭备份" title="关闭备份" type="button"></button>
+    </div>
+    <p id="backup-project" class="meta"></p>
+    <p id="backup-status" role="status" aria-live="polite"></p>
+    <section class="backup-section" aria-labelledby="export-heading">
+      <h3 id="export-heading" data-i18n="backupExportSection">备份</h3>
+      <div class="actions">
+        <button id="save-backup" class="primary" type="button"><span data-i18n="backupSaveBtn">保存 JSON 备份</span></button>
+        <button id="copy-backup" class="text-button" type="button" hidden><span data-i18n="backupCopyBtn">复制 JSON</span></button>
+      </div>
+      <div id="export-result" hidden>
+        <label><span data-i18n="backupPathLabel">备份位置</span><input id="backup-path" data-i18n-aria="backupPathLabel" aria-label="备份位置" readonly></label>
+        <details><summary data-i18n="backupJsonLabel">备份 JSON</summary><textarea id="backup-output" data-i18n-aria="backupJsonLabel" aria-label="备份 JSON" readonly spellcheck="false"></textarea></details>
+      </div>
+    </section>
+    <section class="backup-section" aria-labelledby="restore-heading">
+      <h3 id="restore-heading" data-i18n="backupRestoreSection">恢复</h3>
+      <label><span data-i18n="backupFileLabel">选择 JSON 文件</span><input id="backup-file" data-i18n-aria="backupFileLabel" aria-label="选择 JSON 文件" type="file" accept=".json,application/json"></label>
+      <label><span data-i18n="backupPasteLabel">或粘贴备份 JSON</span><textarea id="backup-input" data-i18n-aria="backupPasteLabel" aria-label="粘贴备份 JSON" spellcheck="false"></textarea></label>
+      <dl id="backup-preview" hidden></dl>
+      <div class="actions dialog-footer">
+        <button id="preview-backup" class="text-button" type="button" disabled data-i18n="backupPreviewBtn">预览恢复</button>
+        <button id="apply-backup" class="primary" type="button" disabled data-i18n="backupApplyBtn">恢复可添加记录</button>
+      </div>
+    </section>
+  </dialog>
+
+  <!-- Fork Handoff Dialog -->
+  <dialog id="fork-handoff" aria-labelledby="handoff-heading">
+    <div class="section-bar dialog-head">
+      <h2 id="handoff-heading" data-i18n="handoffHeading">其他创建与登记方式</h2>
+      <button id="handoff-close" type="button" class="icon-button" data-i18n-aria="handoffClose" data-i18n-title="handoffClose" aria-label="关闭创建向导" title="关闭创建向导"></button>
+    </div>
+    <dl class="handoff-context">
+      <div><dt data-i18n="projectLabel">项目</dt><dd id="handoff-project"></dd></div>
+      <div><dt data-i18n="handoffSource">源会话</dt><dd id="handoff-source"></dd></div>
+    </dl>
+    <div class="handoff-copy-row">
+      <label><span data-i18n="handoffSourceId">源会话 ID</span><input id="handoff-source-id" readonly spellcheck="false"></label>
+      <button id="handoff-copy" class="text-button" type="button"><span data-i18n="handoffCopyId">复制源会话 ID</span></button>
+      <button id="handoff-select" class="text-button" type="button"><span data-i18n="handoffSelectId">选中 ID</span></button>
+    </div>
+    <p id="handoff-status" role="status" aria-live="polite"></p>
+    <ol class="handoff-steps">
+      <li>在独立工具使用「粘贴 ID」。若剪贴板未更新，可点「选中 ID」后按 Ctrl+C，或在 Antigravity 原生会话菜单复制对话 ID。</li>
+      <li>核对会话和项目并输入分支名。等源会话停止生成，完全退出 Antigravity，再到独立工具确认创建。</li>
+      <li>创建后点独立工具的「打开凭证文件夹」。重开 Antigravity，确认侧栏出现新分支，再回到同一源会话，从这里选择 <code>conversation-tree-receipt.json</code>。</li>
+    </ol>
+    <div class="actions dialog-footer">
+      <button id="handoff-register" class="text-button" type="button"><span data-i18n="handoffRegister">导入分支登记凭证</span></button>
+      <button id="handoff-native" class="primary" type="button"><span data-i18n="handoffNative">开始手动登记</span></button>
+    </div>
+  </dialog>
+
+  <!-- Manual Native Fork Registration Dialog -->
+  <dialog id="native-fork" aria-labelledby="native-fork-heading">
+    <div class="section-bar dialog-head">
+      <h2 id="native-fork-heading" data-i18n="nativeForkHeading">手动登记桌面分支</h2>
+      <button id="native-fork-close" class="icon-button" type="button" data-i18n-aria="nativeForkClose" data-i18n-title="nativeForkClose" aria-label="关闭桌面派生登记" title="关闭桌面派生登记"></button>
+    </div>
+    <dl class="handoff-context">
+      <div><dt data-i18n="handoffSource">源会话</dt><dd id="native-fork-source"></dd></div>
+    </dl>
+    <p id="native-fork-guide" class="meta" hidden data-i18n="nativeForkGuide">先在 Antigravity 里派生会话，再到「更多 → 继续手动登记分支」选择新会话。此操作不会创建会话。</p>
+    <div id="native-fork-fields" class="fork-fields" hidden>
+      <label><span data-i18n="nativeForkCandidates">新会话候选</span><select id="native-fork-candidates"></select></label>
+      <label><span data-i18n="nativeForkInputId">或输入新会话 ID</span><input id="native-fork-id" type="text" spellcheck="false" maxlength="36" autocomplete="off"></label>
+      <p id="native-fork-verified" class="meta" hidden></p>
+      <label id="native-fork-confirm-label" class="check-label" hidden>
+        <input id="native-fork-confirm" type="checkbox"><span data-i18n="nativeForkConfirm">我已确认这是从上述源会话派生的分支</span>
+      </label>
+    </div>
+    <p id="native-fork-status" class="meta" role="status" aria-live="polite"></p>
+    <div class="actions dialog-footer">
+      <button id="native-fork-cancel" class="text-button" type="button" hidden data-i18n="nativeForkCancel">放弃登记</button>
+      <button id="native-fork-refresh" class="icon-button" type="button" data-i18n-aria="nativeForkRefresh" data-i18n-title="nativeForkRefresh" aria-label="刷新新会话" title="刷新新会话" hidden></button>
+      <button id="native-fork-verify" class="text-button" type="button" hidden disabled data-i18n="nativeForkVerify">核对候选</button>
+      <button id="native-fork-apply" class="primary" type="button" hidden disabled data-i18n="nativeForkApply">登记到分支树</button>
+    </div>
+  </dialog>
+
+  <!-- Import Fork Receipt Dialog -->
+  <dialog id="fork-dialog" aria-labelledby="fork-heading">
+    <div class="section-bar dialog-head">
+      <h2 id="fork-heading" data-i18n="receiptHeading">导入分支登记凭证</h2>
+      <button id="close-fork" type="button" class="icon-button" data-i18n-aria="receiptClose" data-i18n-title="receiptClose" aria-label="关闭登记" title="关闭登记"></button>
+    </div>
+    <p id="fork-expected" class="meta" hidden></p>
+    <div class="view-switch compact" role="group" aria-label="登记方式">
+      <button id="fork-mode-receipt" type="button" aria-pressed="true" data-i18n="receiptModeReceipt">登记凭证</button>
+      <button id="fork-mode-legacy" type="button" aria-pressed="false" data-i18n="receiptModeLegacy">旧版文件</button>
+    </div>
+    <div id="fork-receipt-fields" class="fork-fields">
+      <label><span data-i18n="receiptFileLabel">登记凭证 JSON</span><input id="fork-receipt" type="file" accept=".json,application/json" data-i18n-aria="receiptFileLabel" aria-label="登记凭证 JSON" aria-describedby="fork-receipt-path">
+        <small id="fork-receipt-path" class="meta">conversation-tree-receipt.json</small>
+      </label>
+    </div>
+    <div id="fork-legacy-fields" class="fork-fields" hidden>
+      <label><span data-i18n="receiptManifestLabel">分支清单</span><input id="fork-manifest" type="file" accept=".json,application/json" data-i18n-aria="receiptManifestLabel" aria-label="分支清单" aria-describedby="fork-manifest-path">
+        <small id="fork-manifest-path" class="meta">stage/fork-manifest.json</small>
+      </label>
+      <label><span data-i18n="receiptJournalLabel">提交日志</span><input id="fork-journal" type="file" accept=".json,application/json" data-i18n-aria="receiptJournalLabel" aria-label="提交日志" aria-describedby="fork-journal-path">
+        <small id="fork-journal-path" class="meta">transaction-v1.json</small>
+      </label>
+    </div>
+    <dl id="fork-preview" class="fork-fields" hidden>
+      <div><dt data-i18n="projectLabel">项目</dt><dd id="fork-project"></dd></div>
+      <div><dt data-i18n="receiptParent">父会话</dt><dd id="fork-source"></dd></div>
+      <div><dt data-i18n="receiptBranch">子分支</dt><dd id="fork-branch"></dd></div>
+    </dl>
+    <p id="fork-status" role="status" aria-live="polite"></p>
+    <div class="actions dialog-footer">
+      <button id="verify-fork" type="button" class="text-button" disabled data-i18n="receiptVerifyBtn">核对分支</button>
+      <button id="apply-fork" type="button" class="primary" disabled data-i18n="receiptApplyBtn">登记到分支树</button>
+    </div>
+  </dialog>
+
+  <!-- Decision Report Dialog -->
+  <dialog id="report-dialog" aria-labelledby="report-heading">
+    <div class="section-bar dialog-head">
+      <h2 id="report-heading" data-i18n="reportHeading">导出项目决策摘要</h2>
+      <button id="close-report" class="icon-button" data-i18n-aria="reportClose" data-i18n-title="reportClose" aria-label="关闭摘要" title="关闭摘要" type="button"></button>
+    </div>
+    <p id="report-project" class="meta"></p>
+    <div class="report-options">
+      <label><span data-i18n="reportScopeLabel">摘要范围</span><select id="report-scope" data-i18n-aria="reportScopeLabel" aria-label="摘要范围">
+        <option value="all" data-i18n="reportScopeAll">整个项目</option>
+        <option value="filtered" data-i18n="reportScopeFiltered">当前决策筛选</option>
+      </select></label>
+      <label class="check-label"><input id="report-names" type="checkbox"><span data-i18n="reportIncludeNames">包含会话名称</span></label>
+    </div>
+    <div id="report-result" hidden>
+      <label><span data-i18n="reportOutputLabel">摘要 Markdown</span><textarea id="report-output" data-i18n-aria="reportOutputLabel" aria-label="摘要 Markdown" readonly spellcheck="false"></textarea></label>
+      <p class="meta" data-i18n="reportPrivacyHint">分享前请检查目标和结论中是否有敏感信息。</p>
+    </div>
+    <p id="report-status" role="status" aria-live="polite"></p>
+    <label id="report-saved" hidden><span data-i18n="reportSavedPath">保存位置</span><input id="report-path" data-i18n-aria="reportSavedPath" aria-label="保存位置" readonly></label>
+    <div class="actions dialog-footer">
+      <button id="preview-report" class="text-button" type="button" data-i18n="reportPreviewBtn">预览摘要</button>
+      <button id="copy-report" class="text-button" type="button" disabled><span data-i18n="reportCopyBtn">复制 Markdown</span></button>
+      <button id="save-report" class="primary" type="button" disabled><span data-i18n="reportSaveBtn">保存 Markdown</span></button>
+    </div>
+  </dialog>
+
+  <!-- Create Branch (Live Fork) Dialog -->
+  <dialog id="live-fork" aria-labelledby="live-fork-heading">
+    <div class="section-bar dialog-head">
+      <h2 id="live-fork-heading" data-i18n="forkHeading">从当前会话创建分支</h2>
+      <button id="live-fork-close" class="icon-button" data-i18n-aria="forkClose" data-i18n-title="forkClose" aria-label="关闭创建分支" title="关闭创建分支" type="button"></button>
+    </div>
+    <p id="live-fork-source" class="source-pill"></p>
+    <form id="live-fork-form" class="form">
+      <div class="point-header">
+        <label for="point" class="point-label" data-i18n="forkKeepUntil">聊天记录保留到</label>
+        <div class="view-switch compact" role="group" aria-label="按什么找位置">
+          <button type="button" id="point-mode-reply" aria-pressed="true" data-i18n="forkModeReply">按 AI 回复</button>
+          <button type="button" id="point-mode-before" aria-pressed="false" data-i18n="forkModeBefore">按我的提问</button>
+        </div>
+      </div>
+      <select id="point" class="sr-only" required disabled aria-label="聊天记录保留到"></select>
+      <select id="point-mode" class="sr-only" aria-label="按什么找位置">
+        <option value="reply">看 AI 回复</option>
+        <option value="before">看我的提问</option>
+      </select>
+      <div id="point-list" class="turn-list" role="radiogroup" aria-label="分支位置列表"></div>
+      <p id="history-notice" class="meta" role="status"></p>
+      <div id="history-pages" class="actions history-pages" hidden>
+        <button id="history-prev" class="text-button compact-btn" type="button" data-i18n="forkPrevPage">查看较新位置</button>
+        <span id="history-page" class="meta"></span>
+        <button id="history-next" class="text-button compact-btn" type="button" data-i18n="forkNextPage">查看较早位置</button>
+      </div>
+      <div class="fork-meta-grid">
+        <label><span data-i18n="forkTitleLabel">新分支名称（可选）</span><input id="live-fork-title" maxlength="120" autocomplete="off" data-i18n-placeholder="forkTitlePlaceholder" placeholder="留空则沿用原会话名称，如：方案 B · 改用缓存"></label>
+        <label><span data-i18n="forkGoalLabel">分支目标（可选）</span><input id="live-fork-goal" maxlength="400" autocomplete="off" data-i18n-placeholder="forkGoalPlaceholder" placeholder="顺手记下此分支要验证的想法…"></label>
+      </div>
+      <label id="live-fork-auto-row" class="check-label" hidden>
+        <input id="live-fork-auto-open" type="checkbox" checked><span data-i18n="forkAutoOpen">创建后自动打开新分支</span>
+      </label>
+      <p id="live-fork-status" class="meta" role="status"></p>
+      <div class="actions dialog-footer">
+        <button id="live-fork-unlock" class="text-button" type="button" hidden data-i18n="forkUnlock">确认未创建，允许重试</button>
+        <button id="live-fork-create" class="primary" type="submit" disabled data-i18n="forkSubmit">创建新分支</button>
+        <button id="live-fork-open" class="primary" type="button" hidden data-i18n="forkOpenNew">打开新分支</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Cross-Project Transfer Dialog -->
+  <dialog id="transfer" aria-labelledby="transfer-heading">
+    <div class="section-bar dialog-head">
+      <h2 id="transfer-heading" data-i18n="transferHeading">跨项目复制与核对</h2>
+      <button id="transfer-close" class="icon-button" data-i18n-aria="transferClose" data-i18n-title="transferClose" aria-label="关闭跨项目复制" title="关闭跨项目复制" type="button"></button>
+    </div>
+    <p id="transfer-source" class="source-pill"></p>
+    <label><span data-i18n="transferTargetProject">目标项目</span><select id="transfer-project"></select></label>
+    <div id="transfer-fields" class="form" hidden>
+      <div class="cmd-field">
+        <label><span data-i18n="transferCliCmd">在 Antigravity CLI 运行的复制命令</span><textarea id="transfer-command" rows="2" readonly spellcheck="false"></textarea></label>
+        <button id="transfer-copy-cmd" type="button" class="text-button compact-btn" data-i18n="transferCopyCmd">复制命令</button>
+      </div>
+      <label><span data-i18n="transferTargetId">目标项目中新会话的 ID</span><input id="transfer-target" maxlength="36" autocomplete="off" spellcheck="false"></label>
+      <div class="actions dialog-footer">
+        <button id="transfer-check" class="text-button" type="button" disabled data-i18n="transferCheckBtn">核对副本正文</button>
+        <button id="transfer-save" class="primary" type="button" disabled data-i18n="transferSaveBtn">保存跨项目关系</button>
+      </div>
+    </div>
+    <p id="transfer-status" class="meta" role="status"></p>
+    <ul id="transfers" class="peer-links"></ul>
+  </dialog>
+
+  <!-- Bulk Status Dialog -->
+  <dialog id="bulk-dialog" aria-labelledby="bulk-heading">
+    <div class="section-bar dialog-head">
+      <h2 id="bulk-heading" data-i18n="bulkHeading">批量设置状态</h2>
+      <button id="bulk-close" class="icon-button" data-i18n-aria="bulkClose" data-i18n-title="bulkClose" aria-label="关闭批量操作" title="关闭批量操作" type="button"></button>
+    </div>
+    <p id="bulk-project" class="meta"></p>
+    <label><span data-i18n="bulkTargetLabel">目标状态</span><select id="bulk-target" data-i18n-aria="bulkTargetLabel" aria-label="目标状态"></select></label>
+    <div id="bulk-impact" hidden>
+      <p id="bulk-summary" class="bulk-summary" role="status"></p>
+      <ul id="bulk-plan" class="bulk-plan" aria-label="状态变更明细"></ul>
+    </div>
+    <p id="bulk-status" class="bulk-status" role="status"></p>
+    <div class="actions dialog-footer">
+      <button type="button" id="bulk-preview" class="text-button" disabled data-i18n="bulkPreviewBtn">预览变更</button>
+      <button type="button" id="bulk-apply" class="primary" disabled data-i18n="bulkApplyBtn">确认更新</button>
+    </div>
+  </dialog>
+
+  <!-- Undo Bulk Dialog -->
+  <dialog id="undo-dialog" aria-labelledby="undo-heading">
+    <div class="section-bar dialog-head">
+      <h2 id="undo-heading" data-i18n="undoHeading">撤销最近批量整理</h2>
+      <button id="undo-close" class="icon-button" data-i18n-aria="undoClose" data-i18n-title="undoClose" aria-label="关闭撤销" title="关闭撤销" type="button"></button>
+    </div>
+    <p id="undo-project" class="meta"></p>
+    <div id="undo-impact" hidden>
+      <p id="undo-saved-at" class="meta"></p>
+      <p id="undo-summary" class="bulk-summary" role="status"></p>
+      <ul id="undo-plan" class="bulk-plan" aria-label="撤销状态明细"></ul>
+    </div>
+    <p id="undo-status" class="bulk-status" role="status"></p>
+    <div class="actions dialog-footer">
+      <button type="button" id="undo-preview" class="text-button" data-i18n="undoPreviewBtn">重新预览</button>
+      <button type="button" id="undo-apply" class="primary" disabled data-i18n="undoApplyBtn">确认撤销</button>
+    </div>
+  </dialog>
+
+  <script>/* APP_JS */</script>
+</body>
+</html>

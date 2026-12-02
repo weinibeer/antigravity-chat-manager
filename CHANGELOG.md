@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to **Antigravity Chat Manager** are documented here.
+
+## [1.1.0] - 2026-12-02
+
+### Highlights
+- **One-Click Chat Export to Markdown**: Export a single conversation, an entire branch subtree, or a whole project archive (complete with Mermaid topology graph, branch goals/outcomes, and full User/AI transcript) via Copy, `.md` Download, or atomic Save to `exports/`.
+- **Full-Project Local Transcript Search (`Body` / `正文`)**: Zero-token local full-text search across every `transcript.jsonl` in the current project with `<mark>` highlighted snippets; click any hit to jump straight to that branch's read-only Chat Preview.
+- **Context Health Meter + Anti-Compaction Clean Handoff**: Zero-token context size monitoring (reads Antigravity 2.37+ native token telemetry when present, with local character-estimator fallback) displaying `Healthy` / `Heavy` / `Compaction Risk`, plus a 1-click editable **Clean Context Handoff** prompt generator to escape mid-turn Auto-Compaction and quota burn (never auto-sent).
+- **In-Detail Read-Only Chat Preview (`Notes | Preview`)**: Inspect any branch's local chat messages directly inside the detail pane without switching away from your active Antigravity conversation.
+- **Activity Timestamps, Step Counts & Chronological Date Grouping**: Exposes `last_modified_time` (with Go/RFC3339Nano & epoch normalization) and step counts from `conversation_summaries.db`, and lets you toggle the tree between **Branch Hierarchy** and **Recent Date Groups** (`Pinned`, `Today`, `Last 7 days`, `Older`).
+- **Right-Click Context Menu, In-Place Rename, Pin & Archive**: Full right-click menu on tree rows and graph nodes with instant Rename (via Antigravity's `UpdateConversationAnnotations` RPC), 1-click 5-dot status picker, Pin to top, and Archive/Hide (backed by non-destructive SQLite schema migration).
+- **Mermaid Copy, Standalone SVG Export & Local Artifact Opening**: Export branch topology as `flowchart LR` Mermaid code or crisp standalone `.svg` files; open local file paths from the Artifact field directly in Antigravity's side pane (`fileView`).
+- **Host Sidecar CSS Isolation**: Namespaced all UI custom properties under `--ct-*` to prevent host theme variable collisions in light and dark modes.
+
+## [1.0.0] - 2026-12-01
+
+### Highlights
+- **Streamlined Modern UI & Layout**: Compressed redundant toolbars, introduced semantic status colors, crisp tree branch guide rails, clickable lineage breadcrumbs, hover-reveal row actions, and zero-shift floating toast notifications.
+- **One-Click Instant Fork (`⚡`)**: Fork the active conversation from the latest completed turn with a single click, with toast quick-open action and full idempotency protection.
+- **Visual Historical Turn Picker**: Replaced cramped dropdowns in the Create Branch modal with clickable turn timeline cards, inline `By AI Reply` / `By My Prompt` switching, optional initial branch goal, and auto-open toggle.
+- **Interactive Branch Graph Canvas**: Added dot-grid canvas, smooth mouse drag-to-pan, `Ctrl/Cmd + Scroll` pointer-anchored zoom, `Fit to View`, collapsed subtree count badges (`+N`), active conversation pulse badges, and double-click to open.
+- **Interactive Status Pills & Artifact Actions**: Replaced dropdown status pickers with 1-click semantic color pills (`Adopted`, `Validated`, `Exploring`, `Paused`, `Unmarked`), unsaved edit indicators, and inline copy/open artifact buttons.
+- **Upgraded Side-by-Side Comparison**: Added left/right Swap (`⇄`), auto-loaded local chat diff upon tab switch, and styled user/AI diff message cards.
+- **Bilingual UI (English & 简体中文)**: Built-in auto-locale detection with instant live `EN / 中` switching.
+- **Keyboard-First Productivity**: Added `/` or `Ctrl+K` (search), `Ctrl+S` (save branch notes), `1` / `2` / `3` (switch views), `f` (create branch), and `Esc` (clear / back).
+- **Open-Source Release Tooling**: Added MIT license, cross-platform `npm run package` bundler with SHA256 checksums, GitHub Actions CI, and bilingual documentation.
+
+## [0.17.1] - Preview
+- Unified sidecar + MCP App entrypoints with read-only WAL catalog snapshotting, SQLite branch metadata store, batch status updates with undo, decision Markdown export, JSON backup/restore, cross-project verification, and legacy receipt registration.

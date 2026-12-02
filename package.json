@@ -1,0 +1,40 @@
+{
+  "name": "antigravity-chat-manager",
+  "version": "1.1.0",
+  "description": "Local conversation manager for Google Antigravity — Git-style branching, interactive graph, full-text transcript search, one-click Markdown export, and anti-compaction handoff.",
+  "homepage": "https://github.com/weinibeer/antigravity-chat-manager",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/weinibeer/antigravity-chat-manager.git"
+  },
+  "keywords": [
+    "antigravity",
+    "google-antigravity",
+    "antigravity-chat-manager",
+    "chat-manager",
+    "mcp",
+    "mcp-apps",
+    "conversation-tree",
+    "ai-coding",
+    "markdown-export"
+  ],
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13.0" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "package": "node scripts/package.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "1.7.5",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "lucide": "1.84.0",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.61.1"
+  }
+}
