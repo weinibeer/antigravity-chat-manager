@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.1.0"
+  #define AppVersion "1.2.0"
 #endif
 
 [Setup]
@@ -34,6 +34,9 @@ ChangesEnvironment=no
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[Tasks]
+Name: "localizezh"; Description: "Also install Antigravity Chinese UI patch / 同时安装反重力官方界面中文汉化 (via Antigravity-Chinese-Localization, MIT)"; Flags: unchecked
+
 [Messages]
 WelcomeLabel2=This will install Antigravity Chat Manager {#AppVersion} for Google Antigravity (v2.36+ / v2.37.0 verified) into your user profile.%n%n将为本机 Google Antigravity 安装 Antigravity Chat Manager {#AppVersion} 插件，并自动开启右侧 Sidecar 面板。%n%nPlease close Google Antigravity before continuing for best results (建议安装前先关闭 Antigravity).
 FinishedLabel=Antigravity Chat Manager {#AppVersion} has been installed!%n%n安装完成！请完全退出并重启 Google Antigravity，在会话右侧点击「+」→ Antigravity Chat Manager 即可使用。
@@ -49,6 +52,7 @@ Source: "..\assets\logo.ico"; DestDir: "{localappdata}\AntigravityChatManager\un
 Source: "..\scripts\check-runtime.cmd"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "..\dist\index.html"; DestDir: "{app}\dist"; Flags: ignoreversion
 Source: "..\dist\server.cjs"; DestDir: "{app}\dist"; Flags: ignoreversion
+Source: "..\dist\localize-cli.cjs"; DestDir: "{app}\dist"; Flags: ignoreversion
 Source: "..\dist\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}\dist"; Flags: ignoreversion
 Source: "..\dist\native-ui.js"; DestDir: "{app}\dist"; Flags: ignoreversion
 Source: "..\dist\native.html"; DestDir: "{app}\dist"; Flags: ignoreversion
@@ -58,16 +62,17 @@ Source: "..\dist\native-sidecar.mjs"; DestDir: "{app}\sidecars\native"; DestName
 Source: "..\scripts\post-install.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
 
 [Run]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{tmp}\post-install.ps1"" -TargetHome ""{%USERPROFILE}""{code:GetSilentFlag}"; Flags: runhidden waituntilterminated; StatusMsg: "Configuring Antigravity Chat Manager plugin and sidecar pane..."
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{tmp}\post-install.ps1"" -TargetHome ""{%USERPROFILE}"" -PluginDir ""{app}""{code:GetExtraFlags}"; Flags: runhidden waituntilterminated; StatusMsg: "Configuring Antigravity Chat Manager plugin and sidecar pane..."
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
 
 [Code]
-function GetSilentFlag(Param: String): String;
+function GetExtraFlags(Param: String): String;
 begin
+  Result := '';
   if WizardSilent then
-    Result := ' -Silent'
-  else
-    Result := '';
+    Result := Result + ' -Silent';
+  if WizardIsTaskSelected('localizezh') then
+    Result := Result + ' -LocalizeZh';
 end;

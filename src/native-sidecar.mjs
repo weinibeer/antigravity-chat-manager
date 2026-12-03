@@ -48,11 +48,11 @@ function sourceFrom(id) {
   return { source, rows: catalog.rows };
 }
 
-bind('/tree', 'POST', ({ source, tool, args }) => {
+bind('/tree', 'POST', async ({ source, tool, args }) => {
   // Use the same conversation check as the native operations before opening the plugin store.
   if (!isId(source) || (isId(app.config?.conversationId) && app.config.conversationId !== source))
     throw Error('source');
-  return { result: tree(tool, args, source) };
+  return { result: await tree(tool, args, source) };
 });
 bind('/state', 'GET', ({ source: id }) => {
   const { source, rows } = sourceFrom(id);

@@ -26,6 +26,7 @@ const pluginFiles = [
   'scripts/check-runtime.cmd',
   'dist/index.html',
   'dist/server.cjs',
+  'dist/localize-cli.cjs',
   'dist/THIRD-PARTY-NOTICES.txt',
   'dist/native-ui.js',
   'dist/native.html',

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { build } from 'esbuild';
 
 await mkdir('dist', { recursive: true });
-const [app, template, css, server, sidecar] = await Promise.all([
+const [app, template, css, server, sidecar, localizeCli] = await Promise.all([
   build({ entryPoints: ['src/app.mjs'], bundle: true, write: false, minify: true, metafile: true,
     format: 'iife', target: 'chrome120', legalComments: 'eof' }),
   readFile('src/index.html', 'utf8'),
@@ -13,6 +13,8 @@ const [app, template, css, server, sidecar] = await Promise.all([
   build({ entryPoints: ['src/native-sidecar.mjs'], bundle: true, outfile: 'dist/native-sidecar.mjs',
     platform: 'node', format: 'esm', external: ['sidecar_sdk'], target: 'node22',
     minify: true, legalComments: 'eof', metafile: true }),
+  build({ entryPoints: ['src/localize-cli.mjs'], bundle: true, outfile: 'dist/localize-cli.cjs',
+    platform: 'node', format: 'cjs', target: 'node22', minify: true, legalComments: 'eof', metafile: true }),
 ]);
 const js = app.outputFiles[0].text.replaceAll(/<\/script/gi, '<\\/script');
 await Promise.all([
@@ -28,7 +30,7 @@ await Promise.all([
 ]);
 
 const roots = new Set();
-for (const result of [app, server, sidecar]) {
+for (const result of [app, server, sidecar, localizeCli]) {
   for (const output of Object.values(result.metafile.outputs)) {
     for (const [input, value] of Object.entries(output.inputs)) {
       if (!value.bytesInOutput) continue;
@@ -53,4 +55,10 @@ for (const root of [...roots].sort()) {
   }
   licenses.push([name + '@' + version + ' (' + license + ')', ...notices].join('\n\n'));
 }
+licenses.push([
+  'Antigravity-Chinese-Localization (Optional Upstream Chinese UI Patch, MIT)',
+  'Repository: https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization',
+  'Copyright (c) 2026 aabbWei\nCopyright (c) 2026 antigravity-cn-community contributors',
+  'Optional runtime integration fetches official upstream releases directly from GitHub with SHA256 verification; no upstream binaries are bundled in this package.',
+].join('\n\n'));
 await writeFile('dist/THIRD-PARTY-NOTICES.txt', licenses.join('\n\n----------------------------------------\n\n') + '\n');

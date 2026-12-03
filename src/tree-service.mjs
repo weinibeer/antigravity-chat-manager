@@ -11,6 +11,10 @@ import {
   buildCleanHandoff, exportConversationsMarkdown, inspectTranscript,
   previewChat, saveExportMarkdown, searchProjectTranscripts,
 } from './chat-tools.mjs';
+import {
+  checkUpstreamLocalization, detectAntigravityInstall,
+  downloadAndVerifyPatch, launchDetachedLocalizationSwap,
+} from './localization.mjs';
 
 const text = z.string().max(2000);
 const project = z.string().refine(isProject);
@@ -95,11 +99,62 @@ export const treeTools = new Map([
     const file = data.save && ctx.dataPath ? saveExportMarkdown(resolve(ctx.dataPath), result.markdown, data.scope) : undefined;
     return { ...result, ...(file ? { file } : {}) };
   }],
+  // v1.2.0 optional Chinese UI localization bridge (upstream: Antigravity-Chinese-Localization, MIT)
+  ['tree_i18n_check', 'Check Antigravity client version against upstream Chinese localization release', {}, true,
+    async (_s, _data, ctx) => {
+      const local = ctx.i18n.detect({ home: ctx.home });
+      return ctx.i18n.check(local);
+    }],
+  ['tree_i18n_apply', 'Download, SHA256-verify, backup, and launch detached Chinese localization swap', {
+    expectedVersion: z.string().min(1).max(64),
+    expectedSha256: z.string().regex(/^[0-9a-f]{64}$/),
+    confirm: z.literal(true),
+  }, false, async (_s, data, ctx) => {
+    const local = ctx.i18n.detect({ home: ctx.home });
+    if (!local?.found) throw new ActionError('i18n_install_not_found');
+    if (local.version !== data.expectedVersion) throw new ActionError('i18n_version_mismatch');
+    const checked = await ctx.i18n.check(local);
+    if (!checked?.matched) throw new ActionError(checked?.status || 'i18n_not_ready');
+    if (checked.alreadyLocalized) return { alreadyLocalized: true, version: local.version };
+    if (checked.expectedSha256 !== data.expectedSha256) throw new ActionError('i18n_checksum_mismatch');
+    let downloaded;
+    try { downloaded = await ctx.i18n.download(checked); }
+    catch (err) { throw new ActionError(err?.message?.startsWith('i18n_') ? err.message : 'i18n_download_failed'); }
+    try {
+      const launched = ctx.i18n.swap({
+        mode: 'install',
+        localInfo: local,
+        stagedAsar: downloaded.stagedAsar,
+        expectedSha256: checked.expectedSha256,
+        stageDir: downloaded.stageDir,
+      });
+      return { launched: true, mode: 'install', version: local.version, backupPath: launched.backupPath, logPath: launched.logPath };
+    } catch (err) {
+      throw new ActionError(err?.message?.startsWith('i18n_') ? err.message : 'i18n_swap_failed');
+    }
+  }],
+  ['tree_i18n_restore', 'Restore pristine backed-up English app.asar via detached helper', {
+    expectedVersion: z.string().min(1).max(64),
+    confirm: z.literal(true),
+  }, false, async (_s, data, ctx) => {
+    const local = ctx.i18n.detect({ home: ctx.home });
+    if (!local?.found) throw new ActionError('i18n_install_not_found');
+    if (local.version !== data.expectedVersion) throw new ActionError('i18n_version_mismatch');
+    if (!local.backupExists) throw new ActionError('i18n_backup_missing');
+    try {
+      const launched = ctx.i18n.swap({ mode: 'restore', localInfo: local });
+      return { launched: true, mode: 'restore', version: local.version, logPath: launched.logPath };
+    } catch (err) {
+      throw new ActionError(err?.message?.startsWith('i18n_') ? err.message : 'i18n_restore_failed');
+    }
+  }],
 ].map(([name, title, schema, readOnlyHint, action]) => [name, { title, schema, input: z.strictObject(schema), readOnlyHint, action }]));
 
 export const desktopPluginData = (home) => join(home, '.gemini', 'antigravity', 'plugin_data', 'antigravity-chat-manager');
 
-export function createTreeService({ home, dataPath, journal = nativeDataPath(home), catalog = () => readCatalog(home) }) {
+export function createTreeService({
+  home, dataPath, journal = nativeDataPath(home), catalog = () => readCatalog(home), i18n = {},
+}) {
   let store;
   const state = (s) => {
     try {
@@ -108,16 +163,30 @@ export function createTreeService({ home, dataPath, journal = nativeDataPath(hom
     } catch { /* A busy native journal must not block the project tree. */ }
     return s.state();
   };
-  const ctx = { home, dataPath, state };
+  const i18nOps = {
+    detect: i18n.detect ?? detectAntigravityInstall,
+    check: i18n.check ?? checkUpstreamLocalization,
+    download: i18n.download ?? downloadAndVerifyPatch,
+    swap: i18n.swap ?? launchDetachedLocalizationSwap,
+  };
+  const ctx = { home, dataPath, state, i18n: i18nOps };
   function call(name, args, activeId) {
     const tool = treeTools.get(name);
     const input = tool?.input.safeParse(args);
     const reject = (code) => ({ isError: true, structuredContent: { code } });
     if (!input?.success) return reject('invalid_request');
+    const wrap = (output) => ({
+      structuredContent: ['tree_state', 'tree_update'].includes(name)
+        ? { ...output, activeId: isId(activeId) ? activeId : null } : output,
+    });
     try {
-      const output = tool.action(store ??= openStore(dataPath, catalog), input.data, ctx);
-      return { structuredContent: ['tree_state', 'tree_update'].includes(name)
-        ? { ...output, activeId: isId(activeId) ? activeId : null } : output };
+      const targetStore = name.startsWith('tree_i18n_') ? null : (store ??= openStore(dataPath, catalog));
+      const output = tool.action(targetStore, input.data, ctx);
+      if (output && typeof output.then === 'function') {
+        return output.then(wrap, (error) =>
+          reject(error instanceof ActionError || error instanceof ForkEvidenceError ? error.message : 'storage'));
+      }
+      return wrap(output);
     } catch (error) {
       return reject(error instanceof ActionError || error instanceof ForkEvidenceError ? error.message : 'storage');
     }

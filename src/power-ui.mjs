@@ -281,3 +281,201 @@ export function installRenameDialog({ bridge, icon, notify, onRenamed }) {
     input.select();
   };
 }
+
+export function installLocalizationDialog({ app, icon, notify }) {
+  const dialog = $('i18n-dialog');
+  const card = $('i18n-info-card');
+  const confirmBox = $('i18n-confirm');
+  const status = $('i18n-status');
+  const recheckBtn = $('i18n-recheck');
+  const restoreBtn = $('i18n-restore');
+  const applyBtn = $('i18n-apply');
+  const closeBtn = $('i18n-dialog-close');
+  closeBtn.append(icon(X));
+
+  let busy = false;
+  let lastData = null;
+
+  const row = (label, valueNode) => {
+    const line = document.createElement('div');
+    line.className = 'i18n-row';
+    const k = document.createElement('span');
+    k.className = 'i18n-row-key';
+    k.textContent = label;
+    const v = document.createElement('span');
+    v.className = 'i18n-row-val';
+    if (typeof valueNode === 'string') v.textContent = valueNode;
+    else v.append(valueNode);
+    line.append(k, v);
+    return line;
+  };
+
+  const syncButtons = () => {
+    const confirmed = confirmBox.checked;
+    recheckBtn.disabled = busy;
+    closeBtn.disabled = busy;
+    applyBtn.disabled = busy || !confirmed || lastData?.status !== 'ready';
+    restoreBtn.disabled = busy || !confirmed || !lastData?.local?.backupExists;
+  };
+
+  const renderCard = (data) => {
+    card.replaceChildren();
+    if (!data) {
+      const p = document.createElement('p');
+      p.className = 'meta';
+      p.textContent = t('i18nChecking');
+      card.append(p);
+      return;
+    }
+
+    const badge = document.createElement('span');
+    badge.className = 'i18n-badge';
+    if (data.status === 'ready') {
+      badge.dataset.state = 'ready';
+      badge.textContent = t('i18nStatusReady');
+    } else if (data.status === 'already_localized') {
+      badge.dataset.state = 'done';
+      badge.textContent = t('i18nStatusDone');
+    } else if (data.status === 'version_mismatch') {
+      badge.dataset.state = 'warn';
+      badge.textContent = t('i18nStatusMismatch');
+    } else if (data.status === 'install_not_found') {
+      badge.dataset.state = 'warn';
+      badge.textContent = t('i18nStatusNotFound');
+    } else {
+      badge.dataset.state = 'warn';
+      badge.textContent = t('i18nStatusNetErr');
+    }
+    card.append(badge);
+
+    if (data.local?.found) {
+      card.append(row(t('i18nLocalVer'), `Antigravity v${data.local.version} (${data.local.platform})`));
+    }
+    if (data.matched) {
+      const link = document.createElement('a');
+      link.href = data.releaseUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = `${data.releaseTag} · ${t('i18nOpenRelease')}`;
+      card.append(row(t('i18nUpstreamVer'), link));
+      if (data.expectedSha256) {
+        const code = document.createElement('code');
+        code.textContent = `${data.expectedSha256.slice(0, 16)}…`;
+        code.title = data.expectedSha256;
+        card.append(row(t('i18nShaLabel'), code));
+      }
+    } else if (data.status === 'version_mismatch') {
+      const note = document.createElement('p');
+      note.className = 'meta';
+      note.textContent = t('i18nMismatchHint', {
+        local: data.local?.version || '?',
+        latest: data.latestTag || '?',
+      });
+      card.append(note);
+    }
+
+    if (data.local?.found) {
+      const bkName = data.local.backupPath?.split(/[\\/]/).pop() || `app.asar.bak.${data.local.version}`;
+      card.append(row(
+        t('i18nBackupLabel'),
+        data.local.backupExists ? t('i18nBackupYes', { file: bkName }) : t('i18nBackupNo'),
+      ));
+      if (data.local.macosNeedsResign) {
+        const mw = document.createElement('p');
+        mw.className = 'meta';
+        mw.textContent = t('i18nMacWarn');
+        card.append(mw);
+      }
+    }
+  };
+
+  async function runCheck() {
+    busy = true;
+    lastData = null;
+    status.textContent = '';
+    renderCard(null);
+    syncButtons();
+    try {
+      const reply = await app.callServerTool({ name: 'tree_i18n_check', arguments: {} }, { timeout: 20000 });
+      if (reply.isError || !reply.structuredContent) {
+        status.textContent = t('i18nErrGeneric', { code: reply.structuredContent?.code || 'check_failed' });
+        return;
+      }
+      lastData = reply.structuredContent;
+      renderCard(lastData);
+    } catch {
+      status.textContent = t('i18nStatusNetErr');
+    } finally {
+      busy = false;
+      syncButtons();
+    }
+  }
+
+  closeBtn.addEventListener('click', () => { if (!busy) dialog.close(); });
+  dialog.addEventListener('cancel', (e) => { if (busy) e.preventDefault(); });
+  confirmBox.addEventListener('change', syncButtons);
+  recheckBtn.addEventListener('click', () => { if (!busy) void runCheck(); });
+
+  applyBtn.addEventListener('click', async () => {
+    if (busy || !confirmBox.checked || lastData?.status !== 'ready') return;
+    busy = true;
+    status.textContent = t('i18nApplying');
+    syncButtons();
+    try {
+      const reply = await app.callServerTool({
+        name: 'tree_i18n_apply',
+        arguments: {
+          expectedVersion: lastData.local.version,
+          expectedSha256: lastData.expectedSha256,
+          confirm: true,
+        },
+      }, { timeout: 95000 });
+      if (reply.isError || !reply.structuredContent?.launched) {
+        status.textContent = t('i18nErrGeneric', { code: reply.structuredContent?.code || 'apply_failed' });
+        return;
+      }
+      status.textContent = t('i18nLaunchedApply');
+      notify?.(t('i18nLaunchedApply'));
+    } catch {
+      status.textContent = t('i18nErrGeneric', { code: 'timeout_or_network' });
+    } finally {
+      busy = false;
+      syncButtons();
+    }
+  });
+
+  restoreBtn.addEventListener('click', async () => {
+    if (busy || !confirmBox.checked || !lastData?.local?.backupExists) return;
+    busy = true;
+    status.textContent = t('loading');
+    syncButtons();
+    try {
+      const reply = await app.callServerTool({
+        name: 'tree_i18n_restore',
+        arguments: {
+          expectedVersion: lastData.local.version,
+          confirm: true,
+        },
+      }, { timeout: 20000 });
+      if (reply.isError || !reply.structuredContent?.launched) {
+        status.textContent = t('i18nErrGeneric', { code: reply.structuredContent?.code || 'restore_failed' });
+        return;
+      }
+      status.textContent = t('i18nLaunchedRestore');
+      notify?.(t('i18nLaunchedRestore'));
+    } catch {
+      status.textContent = t('i18nErrGeneric', { code: 'restore_failed' });
+    } finally {
+      busy = false;
+      syncButtons();
+    }
+  });
+
+  return function openLocalization() {
+    if (dialog.open) return;
+    confirmBox.checked = false;
+    status.textContent = '';
+    dialog.showModal();
+    void runCheck();
+  };
+}

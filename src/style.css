@@ -1167,6 +1167,38 @@ dd { white-space: pre-wrap; font-size: 12.5px; color: var(--ct-text); }
 .graph-sep { width: 1px; height: 16px; background: var(--ct-line); margin-inline: 3px; }
 #export-chat-dialog, #handoff-dialog { width: min(640px, calc(100% - 20px)); }
 #rename-dialog { width: min(440px, calc(100% - 20px)); }
+#i18n-dialog { width: min(560px, calc(100% - 20px)); }
+.i18n-credit {
+  font-size: 12px; line-height: 1.5; color: var(--ct-muted);
+  background: var(--ct-canvas); border: 1px solid var(--ct-line-subtle);
+  border-radius: var(--ct-radius-md); padding: 8px 10px;
+}
+.i18n-credit a { color: var(--ct-accent); font-weight: 600; text-decoration: none; }
+.i18n-credit a:hover { text-decoration: underline; }
+.i18n-card {
+  display: grid; gap: 6px; padding: 10px 12px;
+  border: 1px solid var(--ct-line); border-radius: var(--ct-radius-md);
+  background: var(--ct-panel); font-size: 12px;
+}
+.i18n-card a { color: var(--ct-accent); font-weight: 600; text-decoration: none; }
+.i18n-card a:hover { text-decoration: underline; }
+.i18n-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.i18n-row-key { color: var(--ct-muted); flex: none; }
+.i18n-row-val { color: var(--ct-text); text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.i18n-row-val code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11px; }
+.i18n-badge {
+  display: inline-flex; align-items: center; gap: 5px; width: fit-content;
+  padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+}
+.i18n-badge[data-state=ready] { color: var(--ct-st-validated); background: var(--ct-st-validated-bg); }
+.i18n-badge[data-state=done] { color: var(--ct-st-adopted); background: var(--ct-st-adopted-bg); }
+.i18n-badge[data-state=warn] { color: var(--ct-st-exploring); background: var(--ct-st-exploring-bg); }
+.i18n-confirm {
+  display: flex; align-items: flex-start; gap: 8px;
+  white-space: normal; overflow-wrap: anywhere;
+  line-height: 1.5; font-size: 12px; color: var(--ct-text);
+}
+.i18n-confirm input { flex: none; margin-top: 2px; }
 #export-chat-output, #handoff-dialog-output {
   font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; line-height: 1.5;
 }

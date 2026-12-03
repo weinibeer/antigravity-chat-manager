@@ -1,5 +1,7 @@
 ﻿param(
   [string]$TargetHome = $env:USERPROFILE,
+  [string]$PluginDir = '',
+  [switch]$LocalizeZh,
   [switch]$Silent
 )
 
@@ -67,6 +69,17 @@ fs.renameSync(tmp, p);
     }
     $jsonOut = ($obj | ConvertTo-Json -Depth 12) + "`n"
     [IO.File]::WriteAllText($cfgPath, $jsonOut, [Text.UTF8Encoding]::new($false))
+  }
+}
+
+if ($LocalizeZh -and $nodeOk) {
+  $cliPath = if ($PluginDir) { Join-Path $PluginDir 'dist\localize-cli.cjs' } else { Join-Path $geminiCfg 'plugins\antigravity-chat-manager\dist\localize-cli.cjs' }
+  if (Test-Path -LiteralPath $cliPath) {
+    if ($agRunning -and $TargetHome -eq $env:USERPROFILE) {
+      Write-Warning 'Antigravity is currently running; skipped Chinese UI patch. Close Antigravity or apply via the plugin menu.'
+    } else {
+      try { & $nodeCmd.Source --no-warnings $cliPath --apply } catch { Write-Warning $_.Exception.Message }
+    }
   }
 }
 

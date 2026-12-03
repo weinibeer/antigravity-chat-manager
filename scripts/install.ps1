@@ -1,5 +1,6 @@
 ﻿param(
   [switch]$Uninstall,
+  [switch]$LocalizeZh,
   [string]$TargetHome = $env:USERPROFILE,
   [switch]$NoPause
 )
@@ -29,7 +30,7 @@ function Finish([int]$Code) {
 }
 
 Write-Host '============================================================' -ForegroundColor Cyan
-Write-Host '  Antigravity Chat Manager v1.1.0 - Plugin Installer' -ForegroundColor Cyan
+Write-Host '  Antigravity Chat Manager v1.2.0 - Plugin Installer' -ForegroundColor Cyan
 Write-Host '============================================================' -ForegroundColor Cyan
 Write-Host ''
 
@@ -115,6 +116,23 @@ fs.renameSync(tmp, p);
     Finish 1
   }
   Write-Host '[OK] Plugin & Sidecar panel enabled in config.json.' -ForegroundColor Green
+}
+
+# Optional Antigravity Chinese UI Localization (upstream: Antigravity-Chinese-Localization, MIT)
+$doLocalize = $LocalizeZh.IsPresent
+if (-not $doLocalize -and -not $NoPause) {
+  Write-Host ''
+  $ans = Read-Host 'Optional: Also install Antigravity Chinese UI patch (via Antigravity-Chinese-Localization, MIT)? [y/N] / 可选：同时安装反重力界面中文汉化？[y/N]'
+  if ($ans -match '^(y|yes)$') { $doLocalize = $true }
+}
+if ($doLocalize) {
+  $cliPath = Join-Path $pluginDst 'dist\localize-cli.cjs'
+  if ($agRunning -and $TargetHome -eq $env:USERPROFILE) {
+    Write-Host '[WARN] Antigravity is running; please close Antigravity or use the plugin menu "Antigravity 界面中文汉化" instead.' -ForegroundColor Yellow
+  } elseif (Test-Path -LiteralPath $cliPath) {
+    Write-Host '[i18n] Checking upstream Antigravity-Chinese-Localization release...' -ForegroundColor Cyan
+    & $nodeCmd.Source --no-warnings $cliPath --apply
+  }
 }
 
 Write-Host ''

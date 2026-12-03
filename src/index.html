@@ -27,6 +27,8 @@
           <button id="transfer-current" type="button" class="text-button" hidden><span data-i18n="crossProjectCopy">跨项目复制与核对</span></button>
           <button id="open-fork" type="button" class="text-button" disabled><span data-i18n="importReceipt">导入分支登记凭证</span></button>
           <button id="open-native-fork" type="button" class="text-button"><span data-i18n="continueNativeFork">继续手动登记分支</span></button>
+          <div class="menu-divider"></div>
+          <button id="open-i18n" type="button" class="text-button"><span data-i18n="i18nMenuBtn">Antigravity 界面中文汉化</span></button>
         </div>
       </details>
     </div>
@@ -197,6 +199,32 @@
         <button id="rename-submit" class="primary" type="submit" data-i18n="renameSubmit">保存名称</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Antigravity Chinese UI Localization Dialog -->
+  <dialog id="i18n-dialog" aria-labelledby="i18n-dialog-heading">
+    <div class="section-bar dialog-head">
+      <h2 id="i18n-dialog-heading" data-i18n="i18nDialogTitle">Antigravity 界面一键汉化</h2>
+      <button id="i18n-dialog-close" class="icon-button" aria-label="关闭" type="button"></button>
+    </div>
+    <div class="form">
+      <p class="i18n-credit">
+        <span data-i18n="i18nCreditPrefix">汉化补丁源自开源项目</span>
+        <a id="i18n-upstream-link" href="https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization" target="_blank" rel="noopener noreferrer">antigravity-cn-community/Antigravity-Chinese-Localization</a>
+        <span data-i18n="i18nCreditNote">（MIT 协议，运行时按本机版本直连 GitHub Releases 拉取并校验 SHA256，绝不静态打包宿主二进制）</span>
+      </p>
+      <div id="i18n-info-card" class="i18n-card"></div>
+      <label class="check-label i18n-confirm">
+        <input type="checkbox" id="i18n-confirm">
+        <span data-i18n="i18nConfirmText">我已知晓：汉化将自动备份原版 app.asar，短暂关闭并重启 Antigravity；替换 app.asar 会使官方原版数字签名失效，随时可一键还原。</span>
+      </label>
+      <p id="i18n-status" class="meta" role="status"></p>
+      <div class="actions dialog-footer">
+        <button id="i18n-recheck" class="text-button" type="button" data-i18n="i18nRecheckBtn">重新检测</button>
+        <button id="i18n-restore" class="text-button" type="button" disabled data-i18n="i18nRestoreBtn">一键还原原版英文</button>
+        <button id="i18n-apply" class="primary" type="button" disabled data-i18n="i18nApplyBtn">校验并一键汉化</button>
+      </div>
+    </div>
   </dialog>
 
   <!-- Compare Dialog -->

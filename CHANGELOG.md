@@ -2,6 +2,14 @@
 
 All notable changes to **Antigravity Chat Manager** are documented here.
 
+## [1.2.0] - 2026-12-03
+
+### Highlights
+- **Optional One-Click Antigravity Chinese UI Localization**: Added a safe, explicit-confirmation localization dialog (`··· → Antigravity Chinese UI Patch (CN)`) and optional installer task (`Setup.exe` checkbox / `install.ps1 -LocalizeZh` / `install.sh --localize-zh`), powered by [`antigravity-cn-community/Antigravity-Chinese-Localization`](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (MIT License).
+  - **Zero Bundled Host Binaries**: Dynamically queries upstream GitHub Releases at runtime — never redistributes `app.asar` inside this repository or plugin archives.
+  - **Strict Exact Version Gate & SHA256 Verification**: Parses local `resources/app.asar` `package.json` version in pure Node.js, requires an exact upstream tag match (`v2.37.0`), verifies `SHA256SUMS.txt` and downloaded ASAR internal version before touching Antigravity.
+  - **Detached Safe Swap & 1-Click Restore**: Automatically backs up the pristine original `app.asar` to `app.asar.bak.<version>`, applies cleanly via an external detached script (auto-restarting Antigravity), and supports 1-click restoration to original English.
+
 ## [1.1.0] - 2026-12-02
 
 ### Highlights

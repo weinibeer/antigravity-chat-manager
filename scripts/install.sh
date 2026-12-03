@@ -22,7 +22,7 @@ if [[ ! -f "$PLUGIN_SRC/dist/server.cjs" ]]; then
 fi
 
 echo "============================================================"
-echo "  Antigravity Chat Manager v1.1.0 - Plugin Installer"
+echo "  Antigravity Chat Manager v1.2.0 - Plugin Installer"
 echo "============================================================"
 
 if ! command -v node >/dev/null 2>&1; then
@@ -74,6 +74,10 @@ fs.renameSync(tmp, p);
 ' "$CFG_PATH"
 
 echo ""
+if [[ " $* " == *" --localize-zh "* ]] && [[ -f "$PLUGIN_DST/dist/localize-cli.cjs" ]]; then
+  echo "[i18n] Applying optional Antigravity Chinese UI patch (Antigravity-Chinese-Localization, MIT)..."
+  node --no-warnings "$PLUGIN_DST/dist/localize-cli.cjs" --apply || echo "[WARN] Chinese UI patch skipped safely."
+fi
 echo "============================================================"
 echo "  Installation complete! / 安装完成！"
 echo "  1. Fully quit and restart Google Antigravity."

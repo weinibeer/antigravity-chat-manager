@@ -23,7 +23,7 @@ import { branchFamily, branchPath } from './lineage.mjs';
 import { installNativeActions, nativeBridge } from './native-panel.mjs';
 import {
   dateBucket, formatRelativeTime, formatTokenCount, installExportChatDialog,
-  installHandoffDialog, installRenameDialog, isLocalFilePath, openArtifactTarget,
+  installHandoffDialog, installLocalizationDialog, installRenameDialog, isLocalFilePath, openArtifactTarget,
 } from './power-ui.mjs';
 import { applyStaticTranslations, getLang, onLangChange, queueLabel, statusLabel, syncHostLocale, t, toggleLang } from './i18n.mjs';
 
@@ -53,7 +53,7 @@ const app = contextual
       return (await bridge.request('/tree', { tool: name, args })).result;
     },
   }
-  : new App({ name: 'Antigravity Chat Manager', version: '1.1.0' }, {}, { autoResize: false });
+  : new App({ name: 'Antigravity Chat Manager', version: '1.2.0' }, {}, { autoResize: false });
 
 const collapsed = new Set(), compared = new Set();
 let state = { status: 'loading', rows: [] }, project = '', selected = '', dirty = false, parentDirty = false;
@@ -1352,6 +1352,7 @@ $('query-clear').addEventListener('click', () => {
 
 const openExportDialog = installExportChatDialog({ app, icon, notify: tell });
 const openHandoffDialog = installHandoffDialog({ app, icon, notify: tell });
+const openLocalizationDialog = installLocalizationDialog({ app, icon, notify: tell });
 const openRenameDialog = installRenameDialog({
   bridge, icon, notify: tell,
   onRenamed: () => run('tree_state'),
@@ -1361,6 +1362,7 @@ $('open-project-export').addEventListener('click', () => {
   if (!project || !keepChanges()) return;
   openExportDialog({ project, projectTitle: selectedProject().title, initialScope: 'project' });
 });
+$('open-i18n').addEventListener('click', () => openLocalizationDialog());
 
 const graph = createGraph({
   button, el, icon, comparePick,
