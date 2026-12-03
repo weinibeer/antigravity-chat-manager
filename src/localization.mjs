@@ -12,7 +12,7 @@ const execFileAsync = promisify(execFile);
 export const UPSTREAM_REPO = 'antigravity-cn-community/Antigravity-Chinese-Localization';
 export const UPSTREAM_URL = `https://github.com/${UPSTREAM_REPO}`;
 export const UPSTREAM_LICENSE = 'MIT';
-const USER_AGENT = 'antigravity-chat-manager/1.2.2';
+const USER_AGENT = 'antigravity-chat-manager/1.2.0';
 const MAX_ASAR_HEADER_BYTES = 16 * 1024 * 1024;
 const ALLOWED_HOSTS = new Set([
   'github.com',

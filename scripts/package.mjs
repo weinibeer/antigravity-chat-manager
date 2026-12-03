@@ -19,7 +19,8 @@ rmSync(installerZipPath, { force: true });
 const pluginFiles = [
   'LICENSE',
   'README.md',
-  'README.zh-CN.md',
+  'README.en.md',
+  'README.ja.md',
   'plugin.json',
   'mcp_config.json',
   'assets/logo.svg',
@@ -41,7 +42,8 @@ const installerRootFiles = [
   ['scripts/install.sh', 'install.sh'],
   ['scripts/uninstall.sh', 'uninstall.sh'],
   ['README.md', 'README.md'],
-  ['README.zh-CN.md', 'README.zh-CN.md'],
+  ['README.en.md', 'README.en.md'],
+  ['README.ja.md', 'README.ja.md'],
   ['LICENSE', 'LICENSE'],
 ];
 

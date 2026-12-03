@@ -9,8 +9,8 @@ $output = [System.IO.Path]::GetFullPath($OutputDirectory)
 $archive = Join-Path $output ("AntigravityChatManager-{0}-plugin.zip" -f $manifest.version)
 if (Test-Path -LiteralPath $archive) { throw "Refusing to replace an existing release: $archive" }
 
-$files = @('LICENSE', 'README.md', 'README.zh-CN.md', 'plugin.json', 'mcp_config.json', 'assets/logo.svg', 'scripts/check-runtime.cmd',
-    'dist/index.html', 'dist/server.cjs', 'dist/THIRD-PARTY-NOTICES.txt', 'dist/native-ui.js',
+$files = @('LICENSE', 'README.md', 'README.en.md', 'README.ja.md', 'plugin.json', 'mcp_config.json', 'assets/logo.svg', 'scripts/check-runtime.cmd',
+    'dist/index.html', 'dist/server.cjs', 'dist/localize-cli.cjs', 'dist/THIRD-PARTY-NOTICES.txt', 'dist/native-ui.js',
     'dist/native.html', 'dist/native.css', 'sidecars/native/sidecar.json')
 $stage = Join-Path $output ('antigravity-chat-manager-stage-' + [guid]::NewGuid().ToString('N'))
 $folder = Join-Path $stage 'antigravity-chat-manager'

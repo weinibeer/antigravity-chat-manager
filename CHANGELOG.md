@@ -2,27 +2,15 @@
 
 All notable changes to **Antigravity Chat Manager** are documented here.
 
-## [1.2.2] - 2026-12-03
-
-### Fixes
-- **Electron Sidecar `process.noAsar` Fix (Root Cause of `install_not_found`)**: Antigravity launches plugin sidecars via `Antigravity.exe` (`ELECTRON_RUN_AS_NODE=1`), where Electron still patches `node:fs` to treat `.asar` files as virtual directories and throws `ENOENT` on `fs.openSync('.../app.asar')`. Wrapped all `.asar` reads and probes in `withNoAsar()`, and added direct `process.execPath` self-detection when running inside Electron so even custom-drive / portable installs are detected instantaneously.
-- **Fast TLS 1.3 Windows System Proxy (`reg.exe` + `curl.exe`)**: Reads Windows Registry system proxy settings (`HKCU\...\Internet Settings`) directly and fetches via built-in `curl.exe` (with strict post-redirect `ALLOWED_HOSTS` enforcement and PowerShell `Tls12|Tls13` fallback), fixing `.NET HttpWebRequest` connection reset errors and eliminating direct-fetch timeout delays.
-- **Job-Object-Safe Detached Swapper & Safe Temp Dir**: Launches the Windows `app.asar` swapper via Task Scheduler COM (`TASK_LOGON_INTERACTIVE_TOKEN`, Session 1, zero admin required, self-deleting task) so closing `Antigravity.exe` and its Sidecar Job Object never interrupts the swapper mid-update; avoids `C:\Windows\temp` when `TEMP` is stripped.
-- **Manual Path Fallback & Diagnostics**: Added a manual Antigravity directory input box in the localization dialog when auto-detection fails, plus visible detected install path and concise error diagnostics.
-
-## [1.2.1] - 2026-12-03
-
-### Fixes
-- **Sidecar Sandbox Install Detection**: Fixed `install_not_found` inside Antigravity's Sidecar / MCP sandbox when `LOCALAPPDATA` / `ProgramFiles` are stripped from `process.env`; now derives standard install paths directly from `os.homedir()` and falls back to probing the running `Antigravity.exe` path.
-- **Windows System Proxy Fallback**: Automatically falls back to Windows WinINET system proxy (Clash / FlClash / v2rayN) via absolute PowerShell path when `HTTPS_PROXY` is stripped inside the Sidecar sandbox, caching the fast path to avoid double timeouts.
-
 ## [1.2.0] - 2026-12-03
 
 ### Highlights
-- **Optional One-Click Antigravity Chinese UI Localization**: Added a safe, explicit-confirmation localization dialog (`··· → Antigravity Chinese UI Patch (CN)`) and optional installer task (`Setup.exe` checkbox / `install.ps1 -LocalizeZh` / `install.sh --localize-zh`), powered by [`antigravity-cn-community/Antigravity-Chinese-Localization`](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (MIT License).
+- **Optional One-Click Antigravity Chinese UI Localization & 1-Click Restore**: Added a safe, explicit-confirmation localization dialog (`··· → Antigravity Chinese UI Patch (CN)`) and optional installer task (`Setup.exe` checkbox / `install.ps1 -LocalizeZh` / `install.sh --localize-zh`), powered by [`antigravity-cn-community/Antigravity-Chinese-Localization`](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (MIT License).
   - **Zero Bundled Host Binaries**: Dynamically queries upstream GitHub Releases at runtime — never redistributes `app.asar` inside this repository or plugin archives.
-  - **Strict Exact Version Gate & SHA256 Verification**: Parses local `resources/app.asar` `package.json` version in pure Node.js, requires an exact upstream tag match (`v2.37.0`), verifies `SHA256SUMS.txt` and downloaded ASAR internal version before touching Antigravity.
-  - **Detached Safe Swap & 1-Click Restore**: Automatically backs up the pristine original `app.asar` to `app.asar.bak.<version>`, applies cleanly via an external detached script (auto-restarting Antigravity), and supports 1-click restoration to original English.
+  - **Strict Exact Version Gate & SHA256 Verification**: Parses local `resources/app.asar` `package.json` version in pure Node.js (with `process.noAsar` support inside Electron sidecars and `process.execPath` self-detection for portable/custom-drive installs), requires an exact upstream tag match (e.g. `v2.37.0`), and verifies `SHA256SUMS.txt` plus downloaded ASAR internal version before touching Antigravity.
+  - **System Proxy & Manual Path Support**: Automatically reads Windows system proxy settings (`HKCU\...\Internet Settings`) via `reg.exe` + `curl.exe` (TLS 1.3 with strict post-redirect GitHub allowlist verification and PowerShell `Tls12|Tls13` fallback), and includes a manual install directory input fallback in the UI.
+  - **Job-Object-Safe Detached Swap & 1-Click Restore**: Automatically backs up the pristine original `app.asar` to `app.asar.bak.<version>`, applies cleanly via an independent detached helper (`Schedule.Service` interactive task on Windows, detached shell script on macOS/Linux) that restarts Antigravity cleanly, and supports 1-click restoration to original English anytime.
+- **Trilingual Documentation**: Updated the default homepage `README.md` to Simplified Chinese with switcher links to English (`README.en.md`) and Japanese (`README.ja.md`), complete with screenshots of the localization dialog.
 
 ## [1.1.0] - 2026-12-02
 

@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.2.2"
+  #define AppVersion "1.2.0"
 #endif
 
 [Setup]
@@ -44,7 +44,8 @@ FinishedLabel=Antigravity Chat Manager {#AppVersion} has been installed!%n%nå®‰è
 [Files]
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\README.zh-CN.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\README.en.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\README.ja.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\plugin.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\mcp_config.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\assets\logo.svg"; DestDir: "{app}\assets"; Flags: ignoreversion
