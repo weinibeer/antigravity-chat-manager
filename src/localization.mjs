@@ -1,15 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import {
   closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+
+const execFileAsync = promisify(execFile);
 
 export const UPSTREAM_REPO = 'antigravity-cn-community/Antigravity-Chinese-Localization';
 export const UPSTREAM_URL = `https://github.com/${UPSTREAM_REPO}`;
 export const UPSTREAM_LICENSE = 'MIT';
-const USER_AGENT = 'antigravity-chat-manager/1.2.0';
+const USER_AGENT = 'antigravity-chat-manager/1.2.1';
 const MAX_ASAR_HEADER_BYTES = 16 * 1024 * 1024;
 const ALLOWED_HOSTS = new Set([
   'github.com',
@@ -18,6 +21,12 @@ const ALLOWED_HOSTS = new Set([
   'release-assets.githubusercontent.com',
   'github-releases.githubusercontent.com',
 ]);
+
+export function winPowerShellPath(env = process.env) {
+  const sysRoot = env.SystemRoot || env.WINDIR || 'C:\\Windows';
+  const full = join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return existsSync(full) ? full : 'powershell.exe';
+}
 
 export function isAllowedDownloadUrl(rawUrl) {
   try {
@@ -83,23 +92,90 @@ export function parseSha256Sums(text) {
   return map;
 }
 
-export function detectAntigravityInstall({ platform = process.platform, env = process.env, home = homedir(), overrideResourcesDir } = {}) {
+function detectRunningWinExe(env) {
+  try {
+    const out = execFileSync(winPowerShellPath(env), [
+      '-NoProfile', '-Command',
+      "(Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Select-Object -First 1).Path",
+    ], { encoding: 'utf8', timeout: 3000, windowsHide: true }).trim();
+    return out && existsSync(out) ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+function resolveCandidateFromPath(customPath) {
+  if (!customPath) return null;
+  const trimmed = String(customPath).trim();
+  if (!trimmed) return null;
+  const lower = basename(trimmed).toLowerCase();
+  if (lower === 'app.asar') {
+    const resourcesDir = dirname(trimmed);
+    const appDir = dirname(resourcesDir);
+    return { appDir, resourcesDir, exePath: join(appDir, 'Antigravity.exe') };
+  }
+  if (lower === 'resources') {
+    const appDir = dirname(trimmed);
+    return { appDir, resourcesDir: trimmed, exePath: join(appDir, 'Antigravity.exe') };
+  }
+  if (lower === 'antigravity.exe') {
+    const appDir = dirname(trimmed);
+    return { appDir, resourcesDir: join(appDir, 'resources'), exePath: trimmed };
+  }
+  return { appDir: trimmed, resourcesDir: join(trimmed, 'resources'), exePath: join(trimmed, 'Antigravity.exe') };
+}
+
+export function detectAntigravityInstall({
+  platform = process.platform, env = process.env, home = homedir(), overrideResourcesDir, allowProcessProbe = true,
+} = {}) {
   const candidates = [];
+  const seen = new Set();
+  const pushCand = (cand) => {
+    if (!cand?.resourcesDir) return;
+    const key = platform === 'win32' ? cand.resourcesDir.toLowerCase() : cand.resourcesDir;
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push(cand);
+  };
+
   if (overrideResourcesDir) {
-    candidates.push({ resourcesDir: overrideResourcesDir, appDir: dirname(overrideResourcesDir), exePath: null });
+    pushCand(resolveCandidateFromPath(overrideResourcesDir));
   } else if (platform === 'win32') {
-    const roots = [
-      env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Programs', 'antigravity') : null,
-      env.ProgramFiles ? join(env.ProgramFiles, 'antigravity') : null,
-      env['ProgramFiles(x86)'] ? join(env['ProgramFiles(x86)'], 'antigravity') : null,
+    // Antigravity sidecar/MCP sandboxes may strip LOCALAPPDATA & ProgramFiles from process.env,
+    // so always include standard paths derived directly from os.homedir() as well.
+    const localDirs = [
+      env.LOCALAPPDATA,
+      home ? join(home, 'AppData', 'Local') : null,
     ].filter(Boolean);
-    for (const appDir of roots) {
-      candidates.push({ appDir, resourcesDir: join(appDir, 'resources'), exePath: join(appDir, 'Antigravity.exe') });
+    const progDirs = [
+      env.ProgramFiles,
+      env['ProgramFiles(x86)'],
+      'C:\\Program Files',
+      'C:\\Program Files (x86)',
+    ].filter(Boolean);
+    for (const base of localDirs) {
+      for (const name of ['antigravity', 'Antigravity']) {
+        const appDir = join(base, 'Programs', name);
+        pushCand({ appDir, resourcesDir: join(appDir, 'resources'), exePath: join(appDir, 'Antigravity.exe') });
+      }
+    }
+    for (const base of progDirs) {
+      for (const name of ['antigravity', 'Antigravity']) {
+        const appDir = join(base, name);
+        pushCand({ appDir, resourcesDir: join(appDir, 'resources'), exePath: join(appDir, 'Antigravity.exe') });
+      }
+    }
+    if (allowProcessProbe) {
+      const runningExe = detectRunningWinExe(env);
+      if (runningExe) {
+        const appDir = dirname(runningExe);
+        pushCand({ appDir, resourcesDir: join(appDir, 'resources'), exePath: runningExe });
+      }
     }
   } else if (platform === 'darwin') {
     const apps = ['/Applications/Antigravity.app', join(home, 'Applications', 'Antigravity.app')];
     for (const appBundle of apps) {
-      candidates.push({
+      pushCand({
         appDir: appBundle,
         resourcesDir: join(appBundle, 'Contents', 'Resources'),
         exePath: appBundle,
@@ -108,7 +184,7 @@ export function detectAntigravityInstall({ platform = process.platform, env = pr
   } else {
     const roots = ['/opt/Antigravity', '/usr/share/antigravity', '/usr/lib/antigravity', join(home, '.local', 'share', 'antigravity')];
     for (const appDir of roots) {
-      candidates.push({
+      pushCand({
         appDir,
         resourcesDir: join(appDir, 'resources'),
         exePath: join(appDir, 'antigravity'),
@@ -160,12 +236,82 @@ export function detectAntigravityInstall({ platform = process.platform, env = pr
   return { found: false, platform, error: 'install_not_found' };
 }
 
-async function fetchJson(url, fetchImpl) {
-  const res = await fetchImpl(url, {
-    headers: { 'User-Agent': USER_AGENT, Accept: 'application/vnd.github+json' },
-    signal: AbortSignal.timeout(15000),
+function psSingleQuote(value) {
+  return `'${String(value).replace(/'/g, "''")}'`;
+}
+
+function shSingleQuote(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
+// On Windows, Antigravity sidecars strip HTTP_PROXY/HTTPS_PROXY, so Node fetch() cannot see
+// system proxies (Clash/FlClash/v2rayN). PowerShell/.NET reads WinINET system proxy automatically.
+async function winSystemProxyText(url, accept = 'application/vnd.github+json', timeoutSec = 15) {
+  const script = [
+    '$ProgressPreference = "SilentlyContinue"',
+    '[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12',
+    `$h = @{ 'User-Agent' = ${psSingleQuote(USER_AGENT)}; 'Accept' = ${psSingleQuote(accept)} }`,
+    'try {',
+    `  $r = Invoke-WebRequest -Uri ${psSingleQuote(url)} -Headers $h -UseBasicParsing -TimeoutSec ${timeoutSec}`,
+    '  $body = if ($r.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($r.Content) } else { [string]$r.Content }',
+    '  Write-Output (@{ status = [int]$r.StatusCode; body = $body } | ConvertTo-Json -Compress)',
+    '} catch {',
+    '  $code = 0',
+    '  if ($_.Exception.Response) { try { $code = [int]$_.Exception.Response.StatusCode.value__ } catch {} }',
+    '  Write-Output (@{ status = $code; error = $_.Exception.Message } | ConvertTo-Json -Compress)',
+    '}',
+  ].join('; ');
+  const { stdout } = await execFileAsync(winPowerShellPath(), ['-NoProfile', '-Command', script], {
+    encoding: 'utf8',
+    timeout: (timeoutSec + 8) * 1000,
+    maxBuffer: 8 * 1024 * 1024,
+    windowsHide: true,
   });
-  return { status: res.status, ok: res.ok, data: res.ok ? await res.json() : null };
+  const parsed = JSON.parse(stdout.trim());
+  if (!parsed.status) throw Error(parsed.error || 'win_proxy_failed');
+  return { status: parsed.status, ok: parsed.status >= 200 && parsed.status < 300, text: parsed.body ?? '' };
+}
+
+async function winSystemProxyDownload(url, destFile, timeoutSec = 90) {
+  const script = [
+    '$ProgressPreference = "SilentlyContinue"',
+    '[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12',
+    `$h = @{ 'User-Agent' = ${psSingleQuote(USER_AGENT)} }`,
+    `Invoke-WebRequest -Uri ${psSingleQuote(url)} -Headers $h -OutFile ${psSingleQuote(destFile)} -UseBasicParsing -TimeoutSec ${timeoutSec}`,
+  ].join('; ');
+  await execFileAsync(winPowerShellPath(), ['-NoProfile', '-Command', script], {
+    encoding: 'utf8',
+    timeout: (timeoutSec + 10) * 1000,
+    windowsHide: true,
+  });
+}
+
+let preferWinProxy = false;
+
+async function fetchTextResilient(url, { accept = 'application/vnd.github+json', fetchImpl = globalThis.fetch } = {}) {
+  const isDefaultFetch = fetchImpl === globalThis.fetch;
+  if (isDefaultFetch && process.platform === 'win32' && preferWinProxy) {
+    return winSystemProxyText(url, accept || '*/*', 18);
+  }
+  try {
+    const res = await fetchImpl(url, {
+      headers: { 'User-Agent': USER_AGENT, ...(accept ? { Accept: accept } : {}) },
+      signal: AbortSignal.timeout(isDefaultFetch && process.platform === 'win32' ? 3500 : 15000),
+    });
+    const text = res.ok ? await res.text() : '';
+    return { status: res.status, ok: res.ok, text };
+  } catch (err) {
+    if (isDefaultFetch && process.platform === 'win32') {
+      preferWinProxy = true;
+      return winSystemProxyText(url, accept || '*/*', 18);
+    }
+    throw err;
+  }
+}
+
+async function fetchJson(url, fetchImpl) {
+  const res = await fetchTextResilient(url, { accept: 'application/vnd.github+json', fetchImpl });
+  return { status: res.status, ok: res.ok, data: res.ok && res.text ? JSON.parse(res.text) : null };
 }
 
 export async function checkUpstreamLocalization(localInfo, { fetchImpl = globalThis.fetch } = {}) {
@@ -208,12 +354,9 @@ export async function checkUpstreamLocalization(localInfo, { fetchImpl = globalT
 
   let shaText = '';
   try {
-    const sr = await fetchImpl(shaAsset.browser_download_url, {
-      headers: { 'User-Agent': USER_AGENT },
-      signal: AbortSignal.timeout(15000),
-    });
+    const sr = await fetchTextResilient(shaAsset.browser_download_url, { accept: 'text/plain', fetchImpl });
     if (!sr.ok) throw Error(`http_${sr.status}`);
-    shaText = await sr.text();
+    shaText = sr.text;
   } catch (err) {
     return { ...base, status: 'network_error', matched: false, alreadyLocalized: false, error: err?.message || 'sha_fetch_failed' };
   }
@@ -246,18 +389,37 @@ export async function downloadAndVerifyPatch(checkResult, { fetchImpl = globalTh
   }
   if (!isAllowedDownloadUrl(checkResult.downloadUrl)) throw Error('i18n_untrusted_url');
 
+  const isDefaultFetch = fetchImpl === globalThis.fetch;
   const stageDir = join(stageBase, `acm-i18n-${randomUUID()}`);
   mkdirSync(stageDir, { recursive: true });
   const stagedAsar = join(stageDir, 'app.asar.verified');
   try {
-    const res = await fetchImpl(checkResult.downloadUrl, {
-      headers: { 'User-Agent': USER_AGENT },
-      signal: AbortSignal.timeout(90000),
-    });
-    if (!res.ok) throw Error('i18n_download_failed');
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length < 1024 * 1024 || buf.length > 64 * 1024 * 1024) throw Error('i18n_download_size');
-    writeFileSync(stagedAsar, buf);
+    let fetchedByNode = false;
+    if (isDefaultFetch && process.platform === 'win32' && preferWinProxy) {
+      await winSystemProxyDownload(checkResult.downloadUrl, stagedAsar, 90);
+    } else {
+      try {
+        const res = await fetchImpl(checkResult.downloadUrl, {
+          headers: { 'User-Agent': USER_AGENT },
+          signal: AbortSignal.timeout(isDefaultFetch && process.platform === 'win32' ? 8000 : 90000),
+        });
+        if (!res.ok) throw Error('i18n_download_failed');
+        const buf = Buffer.from(await res.arrayBuffer());
+        writeFileSync(stagedAsar, buf);
+        fetchedByNode = true;
+      } catch (err) {
+        if (isDefaultFetch && process.platform === 'win32') {
+          preferWinProxy = true;
+          await winSystemProxyDownload(checkResult.downloadUrl, stagedAsar, 90);
+        } else {
+          throw err;
+        }
+      }
+    }
+    if (!fetchedByNode && !existsSync(stagedAsar)) throw Error('i18n_download_failed');
+
+    const fileSize = statSync(stagedAsar).size;
+    if (fileSize < 1024 * 1024 || fileSize > 64 * 1024 * 1024) throw Error('i18n_download_size');
 
     const actualSha = sha256File(stagedAsar);
     if (actualSha !== checkResult.expectedSha256) throw Error('i18n_checksum_mismatch');
@@ -265,19 +427,11 @@ export async function downloadAndVerifyPatch(checkResult, { fetchImpl = globalTh
     const meta = readAsarPackageMeta(stagedAsar);
     if (meta.version !== checkResult.local.version) throw Error('i18n_version_mismatch');
 
-    return { stageDir, stagedAsar, actualSha, size: statSync(stagedAsar).size };
+    return { stageDir, stagedAsar, actualSha, size: fileSize };
   } catch (err) {
     rmSync(stageDir, { recursive: true, force: true });
     throw err;
   }
-}
-
-function psSingleQuote(value) {
-  return `'${String(value).replace(/'/g, "''")}'`;
-}
-
-function shSingleQuote(value) {
-  return `'${String(value).replace(/'/g, `'\\''`)}'`;
 }
 
 export function launchDetachedLocalizationSwap({ mode, localInfo, stagedAsar, expectedSha256, stageDir, dryRun = false }) {
@@ -345,7 +499,7 @@ export function launchDetachedLocalizationSwap({ mode, localInfo, stagedAsar, ex
     ];
     writeFileSync(scriptPath, lines.join('\r\n') + '\r\n', 'utf8');
     if (!dryRun) {
-      const child = spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', scriptPath], {
+      const child = spawn(winPowerShellPath(), ['-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', scriptPath], {
         detached: true,
         stdio: 'ignore',
         windowsHide: true,

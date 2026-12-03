@@ -53,7 +53,7 @@ const app = contextual
       return (await bridge.request('/tree', { tool: name, args })).result;
     },
   }
-  : new App({ name: 'Antigravity Chat Manager', version: '1.2.0' }, {}, { autoResize: false });
+  : new App({ name: 'Antigravity Chat Manager', version: '1.2.1' }, {}, { autoResize: false });
 
 const collapsed = new Set(), compared = new Set();
 let state = { status: 'loading', rows: [] }, project = '', selected = '', dirty = false, parentDirty = false;

@@ -66,28 +66,37 @@ test('localization parses ASAR version, validates GitHub hosts, verifies SHA256,
   assert.equal(local.backupExists, false);
   assert.equal(local.asarSha256, sha256File(asarPath));
 
+  // Stripped sidecar env ({} without LOCALAPPDATA / ProgramFiles) must still find install via home
+  const strippedHome = join(root, 'fake-user');
+  const strippedRes = join(strippedHome, 'AppData', 'Local', 'Programs', 'antigravity', 'resources');
+  mkdirSync(strippedRes, { recursive: true });
+  writeFileSync(join(strippedRes, 'app.asar'), origBuf);
+  const strippedDetected = detectAntigravityInstall({
+    platform: 'win32', home: strippedHome, env: {}, allowProcessProbe: false,
+  });
+  assert.equal(strippedDetected.found, true);
+  assert.equal(strippedDetected.version, '2.37.0');
+
   // Mock fetch for exact match
   const dlUrl = `https://github.com/${UPSTREAM_REPO}/releases/download/v2.37.0/app.asar`;
   const shaUrl = `https://github.com/${UPSTREAM_REPO}/releases/download/v2.37.0/SHA256SUMS.txt`;
   let serveBuf = patchBuf;
   const mockFetch = async (url) => {
     if (String(url).includes('/releases/tags/v2.37.0')) {
-      return {
-        ok: true, status: 200,
-        json: async () => ({
-          tag_name: 'v2.37.0',
-          html_url: `https://github.com/${UPSTREAM_REPO}/releases/tag/v2.37.0`,
-          published_at: '2026-12-01T03:49:10Z',
-          assets: [
-            { name: 'app.asar', size: patchBuf.length, browser_download_url: dlUrl },
-            { name: 'SHA256SUMS.txt', size: 80, browser_download_url: shaUrl },
-          ],
-        }),
-      };
+      const payload = JSON.stringify({
+        tag_name: 'v2.37.0',
+        html_url: `https://github.com/${UPSTREAM_REPO}/releases/tag/v2.37.0`,
+        published_at: '2026-12-01T03:49:10Z',
+        assets: [
+          { name: 'app.asar', size: patchBuf.length, browser_download_url: dlUrl },
+          { name: 'SHA256SUMS.txt', size: 80, browser_download_url: shaUrl },
+        ],
+      });
+      return { ok: true, status: 200, text: async () => payload, json: async () => JSON.parse(payload) };
     }
     if (String(url) === shaUrl) return { ok: true, status: 200, text: async () => `${patchSha}  app.asar\n` };
     if (String(url) === dlUrl) return { ok: true, status: 200, arrayBuffer: async () => serveBuf };
-    return { ok: false, status: 404, json: async () => ({}) };
+    return { ok: false, status: 404, text: async () => '{}', json: async () => ({}) };
   };
 
   const checked = await checkUpstreamLocalization(local, { fetchImpl: mockFetch });
@@ -131,8 +140,8 @@ test('localization parses ASAR version, validates GitHub hosts, verifies SHA256,
     { ...local, version: '2.99.0' },
     {
       fetchImpl: async (url) => String(url).includes('/releases/latest')
-        ? { ok: true, status: 200, json: async () => ({ tag_name: 'v2.37.0' }) }
-        : { ok: false, status: 404, json: async () => ({}) },
+        ? { ok: true, status: 200, text: async () => JSON.stringify({ tag_name: 'v2.37.0' }), json: async () => ({ tag_name: 'v2.37.0' }) }
+        : { ok: false, status: 404, text: async () => '{}', json: async () => ({}) },
     },
   );
   assert.equal(mismatchCheck.status, 'version_mismatch');

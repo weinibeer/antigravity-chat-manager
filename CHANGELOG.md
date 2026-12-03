@@ -2,6 +2,12 @@
 
 All notable changes to **Antigravity Chat Manager** are documented here.
 
+## [1.2.1] - 2026-12-03
+
+### Fixes
+- **Sidecar Sandbox Install Detection**: Fixed `install_not_found` inside Antigravity's Sidecar / MCP sandbox when `LOCALAPPDATA` / `ProgramFiles` are stripped from `process.env`; now derives standard install paths directly from `os.homedir()` and falls back to probing the running `Antigravity.exe` path.
+- **Windows System Proxy Fallback**: Automatically falls back to Windows WinINET system proxy (Clash / FlClash / v2rayN) via absolute PowerShell path when `HTTPS_PROXY` is stripped inside the Sidecar sandbox, caching the fast path to avoid double timeouts.
+
 ## [1.2.0] - 2026-12-03
 
 ### Highlights

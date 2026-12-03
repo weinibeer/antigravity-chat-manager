@@ -82,7 +82,7 @@
 | 平台 / 运行环境 | 支持状态 | 说明 |
 | --- | --- | --- |
 | **Google Antigravity** | **v2.36+（已实测最新 v2.37.0）** | 真机完整通过 **Antigravity v2.37.0** 验收（支持 MCP Apps、Sidecars、纳秒时间戳与原生 Token 遥测） |
-| **Windows 10 / 11** | ✅ **完整实机验证** | 本机与虚拟机全流程验收通过；提供原生 **`AntigravityChatManager-1.2.0-Setup.exe`** 安装向导 + `INSTALL.bat` |
+| **Windows 10 / 11** | ✅ **完整实机验证** | 本机与虚拟机全流程验收通过；提供原生 **`AntigravityChatManager-1.2.1-Setup.exe`** 安装向导 + `INSTALL.bat` |
 | **Linux** | ✅ **跨平台支持** | 100% 纯跨平台 Node.js（内置 `node:sqlite`、标准 `~/.gemini/` 目录）；GitHub Actions CI 在 `ubuntu-latest` 全绿；提供 `install.sh` |
 | **macOS** | ✅ **跨平台支持** | 同样基于纯跨平台 Node.js 与 `~/.gemini/` 目录；提供 `install.sh`（欢迎 macOS 桌面端用户反馈） |
 | **Node.js** | **≥ 22.13** | 直接使用 Node 内置 `node:sqlite`，零 C++ 原生编译依赖 |
@@ -98,9 +98,9 @@
 - 本机已安装 **Node.js `22.13+`** 并已加入系统 `PATH`（[nodejs.org](https://nodejs.org/)，插件直接使用内置 `node:sqlite`）
 
 **安装步骤**
-1. **下载安装包**：前往 [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) 下载 **`AntigravityChatManager-1.2.0-Setup.exe`**（由 GitHub Actions 从公开源码自动编译，可自行对照 `SHA256SUMS.txt` 校验哈希）。
+1. **下载安装包**：前往 [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) 下载 **`AntigravityChatManager-1.2.1-Setup.exe`**（由 GitHub Actions 从公开源码自动编译，可自行对照 `SHA256SUMS.txt` 校验哈希）。
 2. **先完全退出 Antigravity** *（强烈建议）*：完全关闭桌面端 Antigravity，避免安装器修改 `config.json` 时与运行中的设置冲突。
-3. **运行安装程序**：直接双击 **`AntigravityChatManager-1.2.0-Setup.exe`**（**全程无需管理员 UAC 权限**）。
+3. **运行安装程序**：直接双击 **`AntigravityChatManager-1.2.1-Setup.exe`**（**全程无需管理员 UAC 权限**）。
    - *SmartScreen 提示说明*：开源个人项目未购买商业 EV 签名，首次双击可能会弹出 Windows 蓝屏提示「Windows 已保护你的电脑」，点击 **「更多信息」→「仍要运行」** 即可（也可改用下方免签名脚本安装版）。
 4. **向导一路下一步**：
    - 勾选同意 MIT 协议（`I accept the agreement`）→ 可按需勾选「**同时安装反重力官方界面中文汉化**」（默认不勾选，来源 [`Antigravity-Chinese-Localization`](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)）→ 点击 **Next** → **Install** → 等待自动配置完成 → 点击 **Finish**。
@@ -124,7 +124,7 @@
 
 ### 方式二：跨平台一键脚本安装版（`installer.zip`）
 
-从 [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) 下载 **`AntigravityChatManager-1.2.0-installer.zip`** 并完整解压：
+从 [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) 下载 **`AntigravityChatManager-1.2.1-installer.zip`** 并完整解压：
 
 - **Windows**：直接双击 **`INSTALL.bat`**（卸载双击 **`UNINSTALL.bat`**，自动保留分支笔记；安装结束时可按提示选择是否同时汉化）。
 - **macOS / Linux**：在解压目录执行：
@@ -137,7 +137,7 @@
 
 ### 方式三：标准插件 ZIP（`agy` CLI 安装）
 
-从 [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) 下载并解压 **`AntigravityChatManager-1.2.0-plugin.zip`**，在含 `plugin.json` 的目录中执行：
+从 [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) 下载并解压 **`AntigravityChatManager-1.2.1-plugin.zip`**，在含 `plugin.json` 的目录中执行：
 
 ```powershell
 # Windows 可先校验桌面进程 PATH 中的 Node 版本
@@ -164,7 +164,7 @@ npm run build
 npm run package
 ```
 
-构建完成后会在 `release/` 同时生成 **`AntigravityChatManager-1.2.0-installer.zip`**（一键安装版）、**`AntigravityChatManager-1.2.0-plugin.zip`**（标准插件包）与 `SHA256SUMS.txt`。
+构建完成后会在 `release/` 同时生成 **`AntigravityChatManager-1.2.1-installer.zip`**（一键安装版）、**`AntigravityChatManager-1.2.1-plugin.zip`**（标准插件包）与 `SHA256SUMS.txt`。
 
 ---
 
