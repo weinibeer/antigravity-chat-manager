@@ -82,7 +82,7 @@ Long AI coding and research sessions rarely move in a straight line. You try App
 | Platform / Runtime | Status | Details |
 | --- | --- | --- |
 | **Google Antigravity** | **v2.36+ (Verified on v2.37.0)** | Tested end-to-end on latest **Antigravity v2.37.0** (MCP Apps, Sidecars, RFC3339Nano timestamps, native token telemetry) |
-| **Windows 10 / 11** | ✅ **Verified** | Full desktop & VM E2E verified; includes **`AntigravityChatManager-1.2.1-Setup.exe`** wizard + `INSTALL.bat` |
+| **Windows 10 / 11** | ✅ **Verified** | Full desktop & VM E2E verified; includes **`AntigravityChatManager-1.2.2-Setup.exe`** wizard + `INSTALL.bat` |
 | **Linux** | ✅ **Supported** | 100% pure cross-platform Node.js (`node:sqlite`, `~/.gemini/`); automated CI passes on `ubuntu-latest`; includes `install.sh` |
 | **macOS** | ✅ **Supported** | Same cross-platform Node.js runtime & `~/.gemini/` layout; includes `install.sh` (community desktop testing welcome) |
 | **Node.js** | **≥ 22.13** | Uses Node's built-in `node:sqlite` (zero native C++ compilation) |
@@ -98,9 +98,9 @@ Long AI coding and research sessions rarely move in a straight line. You try App
 - **Node.js `22.13+`** installed and available on your system `PATH` ([nodejs.org](https://nodejs.org/), uses built-in `node:sqlite`)
 
 **Step-by-Step Installation**
-1. **Download the installer**: Go to [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) and download **`AntigravityChatManager-1.2.1-Setup.exe`** (compiled reproducibly by GitHub Actions; you can optionally verify its SHA-256 hash against `SHA256SUMS.txt`).
+1. **Download the installer**: Go to [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) and download **`AntigravityChatManager-1.2.2-Setup.exe`** (compiled reproducibly by GitHub Actions; you can optionally verify its SHA-256 hash against `SHA256SUMS.txt`).
 2. **Quit Google Antigravity first** *(recommended)*: Close Antigravity completely so the installer can safely enable the right-side Sidecar panel in `config.json` without conflicting with live app settings.
-3. **Run the installer**: Double-click **`AntigravityChatManager-1.2.1-Setup.exe`** (**no admin / UAC required**).
+3. **Run the installer**: Double-click **`AntigravityChatManager-1.2.2-Setup.exe`** (**no admin / UAC required**).
    - *SmartScreen notice*: Because this is an unsigned indie open-source `.exe`, Windows SmartScreen may show "Windows protected your PC" on first run — click **More info → Run anyway** (or use Option 2's script installer below).
 4. **Complete the setup wizard**:
    - Accept the MIT license (`I accept the agreement`) → optionally check **"Also install Antigravity Chinese UI patch"** (unchecked by default, powered by [`Antigravity-Chinese-Localization`](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)) → click **Next** → **Install** → **Finish**.
@@ -124,7 +124,7 @@ Long AI coding and research sessions rarely move in a straight line. You try App
 
 ### Option 2: Cross-Platform Script Installer (`installer.zip`)
 
-Download **`AntigravityChatManager-1.2.1-installer.zip`** from [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) and extract it:
+Download **`AntigravityChatManager-1.2.2-installer.zip`** from [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) and extract it:
 
 - **Windows**: Double-click **`INSTALL.bat`** (uninstall via `UNINSTALL.bat`; optionally prompts to apply Chinese UI patch).
 - **macOS / Linux**: Run inside the extracted folder:
@@ -137,7 +137,7 @@ Fully quit and restart **Google Antigravity** after installing.
 
 ### Option 3: Standard Plugin ZIP (`agy` CLI)
 
-Download **`AntigravityChatManager-1.2.1-plugin.zip`** from [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest), extract it, and run inside the `antigravity-chat-manager/` folder:
+Download **`AntigravityChatManager-1.2.2-plugin.zip`** from [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest), extract it, and run inside the `antigravity-chat-manager/` folder:
 
 ```bash
 # Optional runtime check on Windows
@@ -164,7 +164,7 @@ npm run build
 npm run package
 ```
 
-Ready-to-distribute archives (`AntigravityChatManager-1.2.1-installer.zip`, `AntigravityChatManager-1.2.1-plugin.zip`) and `SHA256SUMS.txt` are written to `release/`.
+Ready-to-distribute archives (`AntigravityChatManager-1.2.2-installer.zip`, `AntigravityChatManager-1.2.2-plugin.zip`) and `SHA256SUMS.txt` are written to `release/`.
 
 ---
 

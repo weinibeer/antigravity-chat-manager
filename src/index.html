@@ -214,6 +214,12 @@
         <span data-i18n="i18nCreditNote">（MIT 协议，运行时按本机版本直连 GitHub Releases 拉取并校验 SHA256，绝不静态打包宿主二进制）</span>
       </p>
       <div id="i18n-info-card" class="i18n-card"></div>
+      <div id="i18n-custom-wrap" class="i18n-custom" hidden>
+        <label>
+          <span data-i18n="i18nCustomPathLabel">手动指定 Antigravity 安装目录（或 Antigravity.exe / app.asar 路径）</span>
+          <input id="i18n-custom-path" type="text" maxlength="512" autocomplete="off" spellcheck="false" data-i18n-placeholder="i18nCustomPathPlaceholder" placeholder="例如：C:\Users\...\AppData\Local\Programs\antigravity">
+        </label>
+      </div>
       <label class="check-label i18n-confirm">
         <input type="checkbox" id="i18n-confirm">
         <span data-i18n="i18nConfirmText">我已知晓：汉化将自动备份原版 app.asar，短暂关闭并重启 Antigravity；替换 app.asar 会使官方原版数字签名失效，随时可一键还原。</span>

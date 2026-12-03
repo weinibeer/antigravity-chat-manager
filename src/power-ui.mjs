@@ -285,6 +285,8 @@ export function installRenameDialog({ bridge, icon, notify, onRenamed }) {
 export function installLocalizationDialog({ app, icon, notify }) {
   const dialog = $('i18n-dialog');
   const card = $('i18n-info-card');
+  const customWrap = $('i18n-custom-wrap');
+  const customInput = $('i18n-custom-path');
   const confirmBox = $('i18n-confirm');
   const status = $('i18n-status');
   const recheckBtn = $('i18n-recheck');
@@ -295,6 +297,8 @@ export function installLocalizationDialog({ app, icon, notify }) {
 
   let busy = false;
   let lastData = null;
+
+  const currentCustomPath = () => customInput?.value?.trim() || '';
 
   const row = (label, valueNode) => {
     const line = document.createElement('div');
@@ -314,6 +318,7 @@ export function installLocalizationDialog({ app, icon, notify }) {
     const confirmed = confirmBox.checked;
     recheckBtn.disabled = busy;
     closeBtn.disabled = busy;
+    if (customInput) customInput.disabled = busy;
     applyBtn.disabled = busy || !confirmed || lastData?.status !== 'ready';
     restoreBtn.disabled = busy || !confirmed || !lastData?.local?.backupExists;
   };
@@ -348,9 +353,24 @@ export function installLocalizationDialog({ app, icon, notify }) {
     }
     card.append(badge);
 
+    if (customWrap) {
+      customWrap.hidden = data.status !== 'install_not_found' && !currentCustomPath();
+    }
+
     if (data.local?.found) {
       card.append(row(t('i18nLocalVer'), `Antigravity v${data.local.version} (${data.local.platform})`));
+      if (data.local.appDir) {
+        const dirCode = document.createElement('code');
+        dirCode.textContent = data.local.appDir;
+        card.append(row(t('i18nLocalPath'), dirCode));
+      }
+    } else if (data.local?.lastError) {
+      const note = document.createElement('p');
+      note.className = 'meta';
+      note.textContent = String(data.local.lastError);
+      card.append(note);
     }
+
     if (data.matched) {
       const link = document.createElement('a');
       link.href = data.releaseUrl;
@@ -371,6 +391,11 @@ export function installLocalizationDialog({ app, icon, notify }) {
         local: data.local?.version || '?',
         latest: data.latestTag || '?',
       });
+      card.append(note);
+    } else if (data.status === 'network_error' && data.error) {
+      const note = document.createElement('p');
+      note.className = 'meta';
+      note.textContent = String(data.error);
       card.append(note);
     }
 
@@ -395,8 +420,12 @@ export function installLocalizationDialog({ app, icon, notify }) {
     status.textContent = '';
     renderCard(null);
     syncButtons();
+    const customPath = currentCustomPath();
     try {
-      const reply = await app.callServerTool({ name: 'tree_i18n_check', arguments: {} }, { timeout: 20000 });
+      const reply = await app.callServerTool({
+        name: 'tree_i18n_check',
+        arguments: customPath ? { customPath } : {},
+      }, { timeout: 35000 });
       if (reply.isError || !reply.structuredContent) {
         status.textContent = t('i18nErrGeneric', { code: reply.structuredContent?.code || 'check_failed' });
         return;
@@ -415,12 +444,16 @@ export function installLocalizationDialog({ app, icon, notify }) {
   dialog.addEventListener('cancel', (e) => { if (busy) e.preventDefault(); });
   confirmBox.addEventListener('change', syncButtons);
   recheckBtn.addEventListener('click', () => { if (!busy) void runCheck(); });
+  customInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !busy) { e.preventDefault(); void runCheck(); }
+  });
 
   applyBtn.addEventListener('click', async () => {
     if (busy || !confirmBox.checked || lastData?.status !== 'ready') return;
     busy = true;
     status.textContent = t('i18nApplying');
     syncButtons();
+    const customPath = currentCustomPath();
     try {
       const reply = await app.callServerTool({
         name: 'tree_i18n_apply',
@@ -428,8 +461,9 @@ export function installLocalizationDialog({ app, icon, notify }) {
           expectedVersion: lastData.local.version,
           expectedSha256: lastData.expectedSha256,
           confirm: true,
+          ...(customPath ? { customPath } : {}),
         },
-      }, { timeout: 95000 });
+      }, { timeout: 150000 });
       if (reply.isError || !reply.structuredContent?.launched) {
         status.textContent = t('i18nErrGeneric', { code: reply.structuredContent?.code || 'apply_failed' });
         return;
@@ -449,14 +483,16 @@ export function installLocalizationDialog({ app, icon, notify }) {
     busy = true;
     status.textContent = t('loading');
     syncButtons();
+    const customPath = currentCustomPath();
     try {
       const reply = await app.callServerTool({
         name: 'tree_i18n_restore',
         arguments: {
           expectedVersion: lastData.local.version,
           confirm: true,
+          ...(customPath ? { customPath } : {}),
         },
-      }, { timeout: 20000 });
+      }, { timeout: 25000 });
       if (reply.isError || !reply.structuredContent?.launched) {
         status.textContent = t('i18nErrGeneric', { code: reply.structuredContent?.code || 'restore_failed' });
         return;

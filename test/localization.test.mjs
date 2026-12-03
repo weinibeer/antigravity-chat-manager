@@ -7,9 +7,9 @@ import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 import {
-  UPSTREAM_REPO, checkUpstreamLocalization, detectAntigravityInstall,
+  UPSTREAM_REPO, candidateFromElectronExecPath, checkUpstreamLocalization, detectAntigravityInstall,
   downloadAndVerifyPatch, isAllowedDownloadUrl, launchDetachedLocalizationSwap,
-  parseSha256Sums, readAsarPackageMeta, sha256File,
+  parseSha256Sums, parseWinProxyServer, readAsarPackageMeta, sha256File, withNoAsar,
 } from '../src/localization.mjs';
 import { createTreeService, desktopPluginData } from '../src/tree-service.mjs';
 import { ids, seedCatalog } from './fixture.mjs';
@@ -72,10 +72,43 @@ test('localization parses ASAR version, validates GitHub hosts, verifies SHA256,
   mkdirSync(strippedRes, { recursive: true });
   writeFileSync(join(strippedRes, 'app.asar'), origBuf);
   const strippedDetected = detectAntigravityInstall({
-    platform: 'win32', home: strippedHome, env: {}, allowProcessProbe: false,
+    platform: 'win32', home: strippedHome, env: {}, allowProcessProbe: false, execPath: null,
   });
   assert.equal(strippedDetected.found, true);
   assert.equal(strippedDetected.version, '2.37.0');
+
+  // Electron sidecar execPath self-detection (portable / custom drive) + quoted customPath + noAsar restore
+  const portableDir = join(root, 'custom-drive', 'PortableAG');
+  mkdirSync(join(portableDir, 'resources'), { recursive: true });
+  writeFileSync(join(portableDir, 'resources', 'app.asar'), origBuf);
+  const fromExec = detectAntigravityInstall({
+    platform: 'win32', home: join(root, 'empty-home'), env: {}, allowProcessProbe: false,
+    execPath: join(portableDir, 'Antigravity.exe'),
+  });
+  assert.equal(fromExec.found, true);
+  assert.equal(fromExec.appDir, portableDir);
+  assert.equal(
+    candidateFromElectronExecPath('/Applications/Antigravity.app/Contents/MacOS/Antigravity', 'darwin')?.resourcesDir.replace(/\\/g, '/'),
+    '/Applications/Antigravity.app/Contents/Resources',
+  );
+  const quotedOverride = detectAntigravityInstall({
+    platform: 'win32', overrideResourcesDir: `"${portableDir}"`,
+  });
+  assert.equal(quotedOverride.found, true);
+  assert.equal(quotedOverride.version, '2.37.0');
+
+  // Windows Registry ProxyServer parsing
+  assert.equal(parseWinProxyServer('127.0.0.1:7890'), 'http://127.0.0.1:7890');
+  assert.equal(parseWinProxyServer('http=127.0.0.1:7890;https=127.0.0.1:7891'), 'http://127.0.0.1:7891');
+  assert.equal(parseWinProxyServer('socks=127.0.0.1:1080'), 'socks5h://127.0.0.1:1080');
+  assert.equal(parseWinProxyServer(''), null);
+
+  // withNoAsar toggles process.noAsar=true during callback and restores original state
+  const prevNoAsar = process.noAsar;
+  let insideFlag;
+  withNoAsar(() => { insideFlag = process.noAsar; });
+  assert.equal(insideFlag, true);
+  assert.equal(process.noAsar, prevNoAsar);
 
   // Mock fetch for exact match
   const dlUrl = `https://github.com/${UPSTREAM_REPO}/releases/download/v2.37.0/app.asar`;

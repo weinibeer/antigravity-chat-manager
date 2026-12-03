@@ -2,6 +2,14 @@
 
 All notable changes to **Antigravity Chat Manager** are documented here.
 
+## [1.2.2] - 2026-12-03
+
+### Fixes
+- **Electron Sidecar `process.noAsar` Fix (Root Cause of `install_not_found`)**: Antigravity launches plugin sidecars via `Antigravity.exe` (`ELECTRON_RUN_AS_NODE=1`), where Electron still patches `node:fs` to treat `.asar` files as virtual directories and throws `ENOENT` on `fs.openSync('.../app.asar')`. Wrapped all `.asar` reads and probes in `withNoAsar()`, and added direct `process.execPath` self-detection when running inside Electron so even custom-drive / portable installs are detected instantaneously.
+- **Fast TLS 1.3 Windows System Proxy (`reg.exe` + `curl.exe`)**: Reads Windows Registry system proxy settings (`HKCU\...\Internet Settings`) directly and fetches via built-in `curl.exe` (with strict post-redirect `ALLOWED_HOSTS` enforcement and PowerShell `Tls12|Tls13` fallback), fixing `.NET HttpWebRequest` connection reset errors and eliminating direct-fetch timeout delays.
+- **Job-Object-Safe Detached Swapper & Safe Temp Dir**: Launches the Windows `app.asar` swapper via Task Scheduler COM (`TASK_LOGON_INTERACTIVE_TOKEN`, Session 1, zero admin required, self-deleting task) so closing `Antigravity.exe` and its Sidecar Job Object never interrupts the swapper mid-update; avoids `C:\Windows\temp` when `TEMP` is stripped.
+- **Manual Path Fallback & Diagnostics**: Added a manual Antigravity directory input box in the localization dialog when auto-detection fails, plus visible detected install path and concise error diagnostics.
+
 ## [1.2.1] - 2026-12-03
 
 ### Fixes

@@ -7,7 +7,7 @@ import { createTreeService, treeTools } from './tree-service.mjs';
 
 const resource = 'ui://antigravity-chat-manager/index.html';
 const visibility = { ui: { visibility: ['app'] } };
-const server = new McpServer({ name: 'antigravity-chat-manager', version: '1.2.1' });
+const server = new McpServer({ name: 'antigravity-chat-manager', version: '1.2.2' });
 const appCapable = () => Boolean(server.server.getClientCapabilities()?.extensions?.['io.modelcontextprotocol/ui']);
 const notice = (text) => ({ content: [{ type: 'text', text }] });
 const call = createTreeService({ home: homedir(), dataPath: process.env.PLUGIN_DATA });

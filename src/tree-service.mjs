@@ -100,17 +100,22 @@ export const treeTools = new Map([
     return { ...result, ...(file ? { file } : {}) };
   }],
   // v1.2.0 optional Chinese UI localization bridge (upstream: Antigravity-Chinese-Localization, MIT)
-  ['tree_i18n_check', 'Check Antigravity client version against upstream Chinese localization release', {}, true,
-    async (_s, _data, ctx) => {
-      const local = ctx.i18n.detect({ home: ctx.home });
+  ['tree_i18n_check', 'Check Antigravity client version against upstream Chinese localization release', {
+    customPath: z.string().max(512).optional(),
+  }, true,
+    async (_s, data, ctx) => {
+      const customPath = data?.customPath?.trim() || undefined;
+      const local = ctx.i18n.detect({ home: ctx.home, ...(customPath ? { overrideResourcesDir: customPath } : {}) });
       return ctx.i18n.check(local);
     }],
   ['tree_i18n_apply', 'Download, SHA256-verify, backup, and launch detached Chinese localization swap', {
     expectedVersion: z.string().min(1).max(64),
     expectedSha256: z.string().regex(/^[0-9a-f]{64}$/),
     confirm: z.literal(true),
+    customPath: z.string().max(512).optional(),
   }, false, async (_s, data, ctx) => {
-    const local = ctx.i18n.detect({ home: ctx.home });
+    const customPath = data?.customPath?.trim() || undefined;
+    const local = ctx.i18n.detect({ home: ctx.home, ...(customPath ? { overrideResourcesDir: customPath } : {}) });
     if (!local?.found) throw new ActionError('i18n_install_not_found');
     if (local.version !== data.expectedVersion) throw new ActionError('i18n_version_mismatch');
     const checked = await ctx.i18n.check(local);
@@ -118,7 +123,7 @@ export const treeTools = new Map([
     if (checked.alreadyLocalized) return { alreadyLocalized: true, version: local.version };
     if (checked.expectedSha256 !== data.expectedSha256) throw new ActionError('i18n_checksum_mismatch');
     let downloaded;
-    try { downloaded = await ctx.i18n.download(checked); }
+    try { downloaded = await ctx.i18n.download(checked, { home: ctx.home }); }
     catch (err) { throw new ActionError(err?.message?.startsWith('i18n_') ? err.message : 'i18n_download_failed'); }
     try {
       const launched = ctx.i18n.swap({
@@ -127,6 +132,7 @@ export const treeTools = new Map([
         stagedAsar: downloaded.stagedAsar,
         expectedSha256: checked.expectedSha256,
         stageDir: downloaded.stageDir,
+        home: ctx.home,
       });
       return { launched: true, mode: 'install', version: local.version, backupPath: launched.backupPath, logPath: launched.logPath };
     } catch (err) {
@@ -136,13 +142,15 @@ export const treeTools = new Map([
   ['tree_i18n_restore', 'Restore pristine backed-up English app.asar via detached helper', {
     expectedVersion: z.string().min(1).max(64),
     confirm: z.literal(true),
+    customPath: z.string().max(512).optional(),
   }, false, async (_s, data, ctx) => {
-    const local = ctx.i18n.detect({ home: ctx.home });
+    const customPath = data?.customPath?.trim() || undefined;
+    const local = ctx.i18n.detect({ home: ctx.home, ...(customPath ? { overrideResourcesDir: customPath } : {}) });
     if (!local?.found) throw new ActionError('i18n_install_not_found');
     if (local.version !== data.expectedVersion) throw new ActionError('i18n_version_mismatch');
     if (!local.backupExists) throw new ActionError('i18n_backup_missing');
     try {
-      const launched = ctx.i18n.swap({ mode: 'restore', localInfo: local });
+      const launched = ctx.i18n.swap({ mode: 'restore', localInfo: local, home: ctx.home });
       return { launched: true, mode: 'restore', version: local.version, logPath: launched.logPath };
     } catch (err) {
       throw new ActionError(err?.message?.startsWith('i18n_') ? err.message : 'i18n_restore_failed');

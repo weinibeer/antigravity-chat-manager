@@ -22,7 +22,7 @@ if [[ ! -f "$PLUGIN_SRC/dist/server.cjs" ]]; then
 fi
 
 echo "============================================================"
-echo "  Antigravity Chat Manager v1.2.1 - Plugin Installer"
+echo "  Antigravity Chat Manager v1.2.2 - Plugin Installer"
 echo "============================================================"
 
 if ! command -v node >/dev/null 2>&1; then

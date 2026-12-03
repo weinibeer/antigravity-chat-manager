@@ -30,7 +30,7 @@ function Finish([int]$Code) {
 }
 
 Write-Host '============================================================' -ForegroundColor Cyan
-Write-Host '  Antigravity Chat Manager v1.2.1 - Plugin Installer' -ForegroundColor Cyan
+Write-Host '  Antigravity Chat Manager v1.2.2 - Plugin Installer' -ForegroundColor Cyan
 Write-Host '============================================================' -ForegroundColor Cyan
 Write-Host ''
 
