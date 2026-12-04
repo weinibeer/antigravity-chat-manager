@@ -17,10 +17,10 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Google%20Antigravity-%E5%B7%B2%E9%80%82%E9%85%8D%20v2.37.0-0f766e?style=flat-square" alt="已适配 Antigravity v2.37.0" />
+  <img src="https://img.shields.io/badge/Google%20Antigravity-%E5%B7%B2%E9%80%82%E9%85%8D%20v2.36--v2.38-0f766e?style=flat-square" alt="已适配 Antigravity v2.36-v2.38" />
   <a href="https://github.com/weinibeer/antigravity-chat-manager/actions/workflows/ci.yml"><img src="https://github.com/weinibeer/antigravity-chat-manager/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <img src="https://img.shields.io/badge/%E6%94%AF%E6%8C%81%E7%B3%BB%E7%BB%9F-Windows%20%7C%20macOS%20%7C%20Linux-0284c7?style=flat-square" alt="Windows | macOS | Linux" />
-  <img src="https://img.shields.io/badge/Node.js-%E2%89%A522.13-339933?style=flat-square" alt="Node 22.13+" />
+  <img src="https://img.shields.io/badge/Node.js-%E5%85%8D%E8%A3%85%20(%E5%A4%8D%E7%94%A8%E5%AE%BF%E4%B8%BB%20Node%2024)-339933?style=flat-square" alt="免装系统 Node（复用 Antigravity 内置 Node 24）" />
   <img src="https://img.shields.io/badge/Token%20%E6%B6%88%E8%80%97-0%20(%E7%BA%AF%E6%9C%AC%E5%9C%B0)-2563eb?style=flat-square" alt="纯本地零消耗" />
   <img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="MIT License" />
 </p>
@@ -39,16 +39,16 @@
 
 ## 核心特性
 
-- **🈶 一键反重力官方界面中文汉化 & 一键还原原版英文**：
+- **🈶 一键反重力官方界面中文汉化 & 一键还原原版英文（支持跨版本风险强行汉化）**：
   - 入口位于插件右上角 **`···` 菜单 →「Antigravity 界面中文汉化」**（同时也提供 Windows `.exe` 安装向导可选勾选与 CLI 参数）。
-  - 基于开源社区项目 [**`antigravity-cn-community/Antigravity-Chinese-Localization`**](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)（MIT 协议）。自动读取本机 `app.asar` 真实版本并直连上游 GitHub Releases，执行**严格版本逐位匹配 + `SHA256SUMS.txt` 指纹校验 + 自动备份原版 `app.asar.bak.<version>` + 脱离宿主进程安全替换并自动重启**；随时可一键还原回英文原版，支持自动识别系统代理与手动指定安装路径（绝不静态打包宿主二进制，用户未确认绝不改写主程序）。
+  - 基于开源社区项目 [**`antigravity-cn-community/Antigravity-Chinese-Localization`**](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)（MIT 协议）。自动读取本机 `app.asar` 真实版本并直连上游 GitHub Releases，执行 **`SHA256SUMS.txt` 指纹校验 + 自动备份原版 `app.asar.bak.<version>` + 脱离宿主进程安全替换并自动重启**；默认严格版本逐位匹配，当 Antigravity 先于上游更新时亦支持在**明确风险提示 + 二次勾选确认**后可选强行应用上游最新补丁，并始终支持跨版本一键还原回原版英文（兼容 Windows `AllSigned` 策略、中文用户名路径与系统代理，绝不静态打包宿主二进制）。
 - **⚡ 一键快速派生 & 时间线历史截断**：
   - 点击顶部当前会话卡片右侧的 **`⚡`**，一步直接从最新已完成轮次创建分支并自动入树。
   - 点击 **`创建分支`**，在可视化轮次时间线中选择任意历史节点（支持 **`按 AI 回复` / `按我的提问`** 即时切换），可顺手填写分支名称与目标，勾选「创建后自动打开」无缝跳转。
 - **📄 一键导出完整聊天记录 (Markdown)**：
   - 支持导出 **当前会话**、**分支及全部子分支** 或 **整个项目知识归档**（自动附带 Mermaid 拓扑图、各分支目标/结论与完整用户/AI 对话正文），支持一键复制、直接下载 `.md` 或原子保存到插件 `exports/` 目录。
-- **🔍 全项目聊天正文全文搜索（`正文` 模式）**：
-  - 点击搜索框右侧 **`正文`** 按钮，纯本地秒扫项目内所有 `transcript.jsonl`，返回带关键词高亮的上下文片段；点击命中卡片直达对应分支的只读对话快览。
+- **🔍 全项目聊天正文全文搜索（`正文` 模式）+ 右键直跳/直接建分支**：
+  - 点击搜索框右侧 **`正文`** 按钮，纯本地秒扫项目内所有 `transcript.jsonl`，返回带关键词高亮的上下文片段；左键直达居中定位的 `#N` 对话快览（百条长对话同样精准居中高亮），**双击或右键命中条目**可直接在主窗口打开对应会话、精确锁定命中轮次并**原地跨会话创建分支**，也可一键复制定位片段供主窗口 `Ctrl+F` 辅助使用。
 - **🩺 上下文健康度检测 & 防压缩精炼交接卡**：
   - 详情面板新增 **`笔记 | 对话快览`** 双栏，无需切走当前会话即可偷看任意分支聊天内容；自动统计轮次、消息、工具调用与 Token 体量（优先读取 Antigravity 2.37+ 原生精确 Token 遥测，并自动标记 `上下文健康 / 偏重 / 警惕压缩`），一键生成可编辑的 **防压缩干净交接卡**，摆脱中途自动压缩与规范失忆（绝不自动发送）。
 - **🗺️ 交互式分支图谱 + 一键导出 Mermaid / SVG**：
@@ -90,11 +90,11 @@
 
 | 平台 / 运行环境 | 支持状态 | 说明 |
 | --- | --- | --- |
-| **Google Antigravity** | **v2.36+（已实测最新 v2.37.0）** | 真机完整通过 **Antigravity v2.37.0** 验收（支持 MCP Apps、Sidecars、纳秒时间戳、原生 Token 遥测与一键中文汉化） |
-| **Windows 10 / 11** | ✅ **完整实机验证** | 本机与虚拟机全流程验收通过；提供原生 **`AntigravityChatManager-1.2.0-Setup.exe`** 安装向导 + `INSTALL.bat` |
+| **Google Antigravity** | **v2.36–v2.38（已实测最新 v2.38.0）** | 真机完整通过 **Antigravity v2.37–v2.38** 验收（支持 MCP Apps、Sidecars、纳秒时间戳、原生 Token 遥测与一键中文汉化） |
+| **Windows 10 / 11** | ✅ **完整实机验证** | 本机与中文用户名 / `AllSigned` 策略真机验收通过；提供原生 **`AntigravityChatManager-1.3.0-Setup.exe`** 安装向导 + `INSTALL.bat`，自动修复中文路径 Sidecar 乱码闪退 |
 | **Linux** | ✅ **跨平台支持** | 100% 纯跨平台 Node.js（内置 `node:sqlite`、标准 `~/.gemini/` 目录）；GitHub Actions CI 在 `ubuntu-latest` 全绿；提供 `install.sh` |
 | **macOS** | ✅ **跨平台支持** | 同样基于纯跨平台 Node.js 与 `~/.gemini/` 目录；提供 `install.sh`（欢迎 macOS 桌面端用户反馈） |
-| **Node.js** | **≥ 22.13** | 直接使用 Node 内置 `node:sqlite`，零 C++ 原生编译依赖 |
+| **Node.js** | **免单独安装（或 ≥ 22.13）** | Antigravity 2.36+ 自带内置 Node 24（含 `node:sqlite`），零外部依赖开箱即用；若手动用系统 Node 运行则需 `≥ 22.13` |
 
 ---
 
@@ -103,20 +103,21 @@
 ### 方式一：Windows `.exe` 安装版使用教程（Windows 推荐）
 
 **安装前准备**
-- 已安装 **Google Antigravity** 桌面版（`v2.36+`，已实测最新 `v2.37.0`）
-- 本机已安装 **Node.js `22.13+`** 并已加入系统 `PATH`（[nodejs.org](https://nodejs.org/)，插件直接使用内置 `node:sqlite`）
+- 已安装 **Google Antigravity** 桌面版（`v2.36+`，已实测 `v2.37–v2.38`）
+- **无需额外安装 Node.js**：Antigravity 内置 Node 24 运行时与 `node:sqlite`，直接开箱即用（若系统已有独立 Node.js 需为 `22.13+`）
 
 **安装步骤**
-1. **下载安装包**：前往 [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) 下载 **`AntigravityChatManager-1.2.0-Setup.exe`**（由 GitHub Actions 从公开源码自动编译，可自行对照 `SHA256SUMS.txt` 校验哈希）。
+1. **下载安装包**：前往 [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) 下载 **`AntigravityChatManager-1.3.0-Setup.exe`**（由 GitHub Actions 从公开源码自动编译，可自行对照 `SHA256SUMS.txt` 校验哈希）。
 2. **先完全退出 Antigravity** *（强烈建议）*：完全关闭桌面端 Antigravity，避免安装器修改 `config.json` 时与运行中的设置冲突。
-3. **运行安装程序**：直接双击 **`AntigravityChatManager-1.2.0-Setup.exe`**（**全程无需管理员 UAC 权限**）。
+3. **运行安装程序**：直接双击 **`AntigravityChatManager-1.3.0-Setup.exe`**（**全程无需管理员 UAC 权限**，兼容 Windows `AllSigned` PowerShell 策略）。
    - *SmartScreen 提示说明*：开源个人项目未购买商业 EV 签名，首次双击可能会弹出 Windows 提示「Windows 已保护你的电脑」，点击 **「更多信息」→「仍要运行」** 即可（也可改用下方免签名脚本安装版）。
 4. **向导一路下一步**：
    - 勾选同意 MIT 协议（`I accept the agreement`）→ 可按需勾选「**同时安装反重力官方界面中文汉化**」（默认不勾选，来源 [`Antigravity-Chinese-Localization`](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)）→ 点击 **Next** → **Install** → 等待自动配置完成 → 点击 **Finish**。
    - 安装器会自动完成以下操作：
      - 将插件安装到 `%USERPROFILE%\.gemini\config\plugins\antigravity-chat-manager`
      - 自动备份原配置为 `config.json.bak-antigravity-chat-manager`，并写入启用 `antigravity-chat-manager` 插件与 `antigravity-chat-manager/native` 右侧 Sidecar 面板
-     - 自动检测系统 `PATH` 中的 Node.js 是否满足 `22.13+`（不满足时弹窗提示）
+     - **中文用户名自动修复**：若当前 Windows 用户目录含中文/非 ASCII 字符，自动将 `%APPDATA%\Antigravity\bin\agy-node.cmd` 修复为纯 ASCII + `chcp 65001` 并锁定只读（保留 `.bak` 备份），彻底解决重启后 Sidecar `exit status 1` 闪退
+     - 自动检测系统或 Antigravity 内置 Node 24 运行时
      - 注册标准 Windows 卸载入口到 **设置 → 应用 → 已安装的应用**
 5. **启动 Antigravity 并打开插件（两大入口）**：
    - **左侧全局管理页**：点击 Antigravity 左侧栏 **Plugins → Antigravity Chat Manager**，进入宽屏分支管理视图。
@@ -133,7 +134,7 @@
 
 ### 方式二：跨平台一键脚本安装版（`installer.zip`）
 
-从 [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) 下载 **`AntigravityChatManager-1.2.0-installer.zip`** 并完整解压：
+从 [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) 下载 **`AntigravityChatManager-1.3.0-installer.zip`** 并完整解压：
 
 - **Windows**：直接双击 **`INSTALL.bat`**（卸载双击 **`UNINSTALL.bat`**，自动保留分支笔记；安装结束时可按提示选择是否同时汉化）。
 - **macOS / Linux**：在解压目录执行：
@@ -146,7 +147,7 @@
 
 ### 方式三：标准插件 ZIP（`agy` CLI 安装）
 
-从 [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) 下载并解压 **`AntigravityChatManager-1.2.0-plugin.zip`**，在含 `plugin.json` 的目录中执行：
+从 [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) 下载并解压 **`AntigravityChatManager-1.3.0-plugin.zip`**，在含 `plugin.json` 的目录中执行：
 
 ```powershell
 # Windows 可先校验桌面进程 PATH 中的 Node 版本
@@ -173,7 +174,7 @@ npm run build
 npm run package
 ```
 
-构建完成后会在 `release/` 同时生成 **`AntigravityChatManager-1.2.0-installer.zip`**（一键安装版）、**`AntigravityChatManager-1.2.0-plugin.zip`**（标准插件包）与 `SHA256SUMS.txt`。
+构建完成后会在 `release/` 同时生成 **`AntigravityChatManager-1.3.0-installer.zip`**（一键安装版）、**`AntigravityChatManager-1.3.0-plugin.zip`**（标准插件包）与 `SHA256SUMS.txt`。
 
 ---
 
@@ -227,7 +228,7 @@ flowchart LR
 ```bash
 npm ci          # 安装依赖
 npm run build   # 使用 esbuild 构建 MCP Server、Sidecar 与单文件 UI
-npm test        # 运行全部 52 项单元测试、事务测试、MCP、汉化桥接与 Playwright UI 测试
+npm test        # 运行全部单元测试、事务测试、MCP、全文检索、汉化桥接与 Playwright UI 测试
 npm run package # 跨平台生成发布 ZIP 与 SHA256 校验文件
 ```
 

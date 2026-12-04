@@ -66,7 +66,9 @@ export function nativeBridge(host) {
   return {
     active,
     canOpen: typeof host.ui?.toggleConversation === 'function',
-    open: async (id) => { if (isId(id) && id !== active()) await host.ui?.toggleConversation?.(id); },
+    open: async (id, options) => {
+      if (isId(id) && id !== active()) await host.ui?.toggleConversation?.(id, options);
+    },
     request: (path, args, query) => requestFor(active(), path, args, query),
     requestFor,
   };
@@ -97,7 +99,12 @@ export function installNativeActions({ bridge, icon, closeIcon, canEdit, onFork,
   }
 
   const current = (dialog, session) => dialog.open && (dialog === fork ? forkSession : transferSession) === session;
-  const call = (session, path, args, query) => bridge.requestFor(session.id, path, args, query);
+  const call = (session, path, args, query) => {
+    const targetParam = session.targetId && session.targetId !== session.id ? { target: session.targetId } : {};
+    return args === undefined
+      ? bridge.requestFor(session.id, path, undefined, { ...targetParam, ...(query ?? {}) })
+      : bridge.requestFor(session.id, path, { ...targetParam, ...args });
+  };
 
   function syncPointCards() {
     const val = point.value;
@@ -158,14 +165,21 @@ export function installNativeActions({ bridge, icon, closeIcon, canEdit, onFork,
     if (history.page > 0 && options.length > (hasLatest ? 1 : 0)) options[hasLatest ? 1 : 0].selected = true;
     point.replaceChildren(...options);
 
+    const desiredFocus = forkSession?.focusStep != null ? String(forkSession.focusStep) : null;
+    if (desiredFocus && entries.some((item) => item.value === desiredFocus)) {
+      point.value = desiredFocus;
+    }
+
     const cards = document.createDocumentFragment();
+    let focusedCard = null;
     for (const item of entries) {
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = 'turn-card';
+      card.className = 'turn-card' + (desiredFocus && item.value === desiredFocus ? ' turn-card-focus' : '');
       card.setAttribute('role', 'radio');
       card.dataset.value = item.value;
       card.setAttribute('aria-checked', String(point.value === item.value));
+      if (desiredFocus && item.value === desiredFocus) focusedCard = card;
       const tag = document.createElement('span');
       tag.className = 'turn-tag';
       tag.textContent = item.tag;
@@ -191,22 +205,29 @@ export function installNativeActions({ bridge, icon, closeIcon, canEdit, onFork,
       cards.append(card);
     }
     pointList.replaceChildren(cards);
+    if (focusedCard) {
+      requestAnimationFrame(() => focusedCard.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    }
 
     put('history-page', (history.page + 1) + ' / ' + history.pages);
     put('history-notice', options.length ? '' : history.subagents ? t('forkSubagentsBlocked') : t('forkNoStops'));
   }
 
-  async function loadFork(session, page = 0, loadState = true) {
+  async function loadFork(session, page = 0, loadState = true, focusStep = null) {
     session.busy = true;
     forkControls();
     put('live-fork-status', t('forkLoadingStops'));
     try {
       if (loadState) session.state = await call(session, '/state');
       if (!current(fork, session)) return;
-      session.history = await call(session, '/history', undefined, { page });
+      const histQuery = focusStep != null ? { page, focusStep: String(focusStep) } : { page };
+      session.history = await call(session, '/history', undefined, histQuery);
       if (!current(fork, session)) return;
       renderHistory(session.history);
-      put('live-fork-status', session.state?.blocked ? nativeError(Error('pending'), '') : '');
+      put(
+        'live-fork-status',
+        session.state?.blocked ? nativeError(Error('pending'), '') : (session.focusBanner || ''),
+      );
     } catch (error) {
       session.history = undefined;
       if (current(fork, session)) {
@@ -272,7 +293,7 @@ export function installNativeActions({ bridge, icon, closeIcon, canEdit, onFork,
         (name && !output.renamed && !output.reused ? t('forkRenameFailed') : '');
       put('live-fork-status', created + (output.canRegister ? t('forkVerifyingRel') : t('forkProjectMismatch')));
       if (output.canRegister) {
-        const registered = await onFork(output.branch, session.id, branchGoal);
+        const registered = await onFork(output.branch, session.targetId ?? session.id, branchGoal, session.id);
         put('live-fork-status', created + (registered ? t('forkAddedToTree') : t('forkPendingSync')));
       }
       if (autoOpen.checked && bridge?.canOpen && current(fork, session)) {
@@ -423,19 +444,21 @@ export function installNativeActions({ bridge, icon, closeIcon, canEdit, onFork,
     finally { session.busy = false; if (current(transfer, session)) transferControls(session); }
   };
 
-  function openFork(row) {
-    if (!bridge || row.id !== bridge.active() || !canEdit() || fork.open || quickBusy) return;
-    const session = forkSession = { id: row.id };
+  function openFork(row, options = {}) {
+    if (!bridge || !row?.available || !canEdit() || fork.open || quickBusy) return;
+    const hostId = bridge.active();
+    const { focusStep = null, mode: initialMode = 'reply', focusBanner = '' } = options ?? {};
+    const session = forkSession = { id: hostId, targetId: row.id, focusStep, focusBanner };
     point.replaceChildren();
     pointList.replaceChildren();
     title.value = '';
     goal.value = '';
-    mode.value = 'reply';
+    mode.value = initialMode === 'before' ? 'before' : 'reply';
     autoOpen.checked = Boolean(bridge?.canOpen);
-    put('live-fork-source', row.projectName + ' / ' + row.title);
+    put('live-fork-source', (row.projectName ? row.projectName + ' / ' : '') + row.title);
     put('history-notice', '');
     fork.showModal();
-    void loadFork(session);
+    void loadFork(session, 0, true, focusStep);
   }
 
   return { openFork, quickFork };

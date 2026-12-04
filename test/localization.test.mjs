@@ -147,7 +147,7 @@ test('localization parses ASAR version, validates GitHub hosts, verifies SHA256,
   serveBuf = Buffer.concat([patchBuf.subarray(0, patchBuf.length - 1), Buffer.from([0x41])]);
   await assert.rejects(() => downloadAndVerifyPatch(checked, { fetchImpl: mockFetch, stageBase: root }), /i18n_checksum_mismatch/);
 
-  // Wrong internal ASAR version is rejected even if SHA matched
+  // Wrong internal ASAR version is rejected by default even if SHA matched
   const wrongSha = createHash('sha256').update(wrongVerBuf).digest('hex');
   serveBuf = wrongVerBuf;
   await assert.rejects(
@@ -155,30 +155,83 @@ test('localization parses ASAR version, validates GitHub hosts, verifies SHA256,
     /i18n_version_mismatch/,
   );
 
-  // Dry-run detached swap generates clean PowerShell script without mutating host
+  // Force-apply flag allows mismatched ASAR version ONLY when SHA256 matches
+  const forcedDl = await downloadAndVerifyPatch(
+    { ...checked, expectedSha256: wrongSha },
+    { fetchImpl: mockFetch, stageBase: root, forceVersionMismatch: true },
+  );
+  assert.equal(forcedDl.actualSha, wrongSha);
+  assert.equal(forcedDl.patchVersion, '2.36.0');
+  // Tampered checksum is STILL rejected even with forceVersionMismatch=true
+  serveBuf = Buffer.concat([wrongVerBuf.subarray(0, wrongVerBuf.length - 1), Buffer.from([0x5a])]);
+  await assert.rejects(
+    () => downloadAndVerifyPatch(
+      { ...checked, expectedSha256: wrongSha },
+      { fetchImpl: mockFetch, stageBase: root, forceVersionMismatch: true },
+    ),
+    /i18n_checksum_mismatch/,
+  );
+  serveBuf = patchBuf;
+
+  // Dry-run detached swap generates UTF-8 BOM PowerShell script with explicit $selfScript cleanup
   const swap = launchDetachedLocalizationSwap({
     mode: 'install', localInfo: local, stagedAsar: dl.stagedAsar, expectedSha256: patchSha, stageDir: dl.stageDir, dryRun: true,
   });
   assert.equal(swap.launched, true);
-  assert.match(readFileSync(swap.scriptPath, 'utf8'), /app\.asar\.bak\.2\.37\.0/);
+  const rawSwapBuf = readFileSync(swap.scriptPath);
+  if (process.platform === 'win32') {
+    assert.deepEqual([...rawSwapBuf.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+    assert.match(rawSwapBuf.toString('utf8'), /\$selfScript\s*=/);
+  }
+  assert.match(rawSwapBuf.toString('utf8'), /app\.asar\.bak\.2\.37\.0/);
   rmSync(swap.scriptPath, { force: true });
 
-  // Restore refuses cross-version backup
+  // Restore refuses cross-version backup by default, but allows it when allowCrossVersionRestore=true (post force-patch rollback)
   writeFileSync(join(resDir, 'app.asar.bak.2.37.0'), wrongVerBuf);
   const localWithBadBk = detectAntigravityInstall({ overrideResourcesDir: resDir, platform: 'win32' });
   assert.throws(() => launchDetachedLocalizationSwap({ mode: 'restore', localInfo: localWithBadBk, dryRun: true }), /i18n_backup_version_mismatch/);
+  const crossRestore = launchDetachedLocalizationSwap({
+    mode: 'restore', localInfo: localWithBadBk, dryRun: true, allowCrossVersionRestore: true,
+  });
+  assert.equal(crossRestore.launched, true);
+  rmSync(crossRestore.scriptPath, { force: true });
 
-  // Version mismatch returns 404 + latest tag hint
+  // Cross-version backup discovery: after force-patching v2.38.0 with v2.37.0, app.asar.bak.2.38.0 is still detected for 1-click restore
+  rmSync(join(resDir, 'app.asar.bak.2.37.0'), { force: true });
+  const v238Buf = buildSyntheticAsar({ name: 'antigravity', version: '2.38.0', productName: 'Antigravity' });
+  writeFileSync(join(resDir, 'app.asar.bak.2.38.0'), v238Buf);
+  const crossBkLocal = detectAntigravityInstall({ overrideResourcesDir: resDir, platform: 'win32' });
+  assert.equal(crossBkLocal.backupExists, true);
+  assert.equal(crossBkLocal.backupVersion, '2.38.0');
+  assert.equal(crossBkLocal.backupIsCrossVersion, true);
+  assert.match(crossBkLocal.backupPath, /app\.asar\.bak\.2\.38\.0$/);
+
+  // Version mismatch returns 404 + latest tag + canForceApply=true with verified download metadata
   const mismatchCheck = await checkUpstreamLocalization(
     { ...local, version: '2.99.0' },
     {
-      fetchImpl: async (url) => String(url).includes('/releases/latest')
-        ? { ok: true, status: 200, text: async () => JSON.stringify({ tag_name: 'v2.37.0' }), json: async () => ({ tag_name: 'v2.37.0' }) }
-        : { ok: false, status: 404, text: async () => '{}', json: async () => ({}) },
+      fetchImpl: async (url) => {
+        if (String(url).includes('/releases/latest')) {
+          const payload = JSON.stringify({
+            tag_name: 'v2.37.0',
+            html_url: `https://github.com/${UPSTREAM_REPO}/releases/tag/v2.37.0`,
+            assets: [
+              { name: 'app.asar', size: patchBuf.length, browser_download_url: dlUrl },
+              { name: 'SHA256SUMS.txt', size: 80, browser_download_url: shaUrl },
+            ],
+          });
+          return { ok: true, status: 200, text: async () => payload, json: async () => JSON.parse(payload) };
+        }
+        if (String(url) === shaUrl) return { ok: true, status: 200, text: async () => `${patchSha}  app.asar\n` };
+        return { ok: false, status: 404, text: async () => '{}', json: async () => ({}) };
+      },
     },
   );
   assert.equal(mismatchCheck.status, 'version_mismatch');
   assert.equal(mismatchCheck.latestTag, 'v2.37.0');
+  assert.equal(mismatchCheck.canForceApply, true);
+  assert.equal(mismatchCheck.expectedSha256, patchSha);
+  assert.equal(mismatchCheck.downloadUrl, dlUrl);
 });
 
 test('v1.2.0 UI opens Chinese UI localization dialog with attribution, strict confirmation guard, and apply/restore', {
@@ -282,6 +335,115 @@ test('v1.2.0 UI opens Chinese UI localization dialog with attribution, strict co
     await page.locator('#i18n-status').getByText(/外部还原进程已启动/).waitFor();
 
     assert.deepEqual(swapCalls, ['install', 'restore']);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close();
+    await new Promise((r) => host.close(r));
+    service.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('v1.3.0 UI version_mismatch requires double risk confirmation before force-applying upstream patch', {
+  timeout: 35_000,
+  skip: !existsSync(browserPath) && !existsSync(chromium.executablePath()) ? 'No Playwright browser' : false,
+}, async () => {
+  const assets = { '/': ['native.html', 'text/html'], '/panel.css': ['native.css', 'text/css'], '/panel.js': ['native-ui.js', 'text/javascript'] };
+  const home = mkdtempSync(join(tmpdir(), 'acm-v13-force-ui-'));
+  const { db } = seedCatalog(home);
+  db.close();
+
+  const fakeSha = '2155ea67fd94a98bd6344e70b9984318b0c1358195135ff386543fcb8d6f0f20';
+  const dlCalls = [];
+  const fakeLocal = {
+    found: true, platform: 'win32', version: '2.38.0',
+    asarPath: 'C:\\Antigravity\\resources\\app.asar',
+    backupPath: 'C:\\Antigravity\\resources\\app.asar.bak.2.38.0',
+    backupExists: false, backupVersion: null, asarSha256: '1'.repeat(64),
+  };
+  const service = createTreeService({
+    home,
+    dataPath: desktopPluginData(home),
+    i18n: {
+      detect: () => fakeLocal,
+      check: async (local) => ({
+        upstreamRepo: UPSTREAM_REPO,
+        upstreamUrl: `https://github.com/${UPSTREAM_REPO}`,
+        upstreamLicense: 'MIT',
+        local,
+        status: 'version_mismatch',
+        matched: false,
+        alreadyLocalized: false,
+        expectedTag: 'v2.38.0',
+        latestTag: 'v2.37.0',
+        canForceApply: true,
+        releaseTag: 'v2.37.0',
+        releaseUrl: `https://github.com/${UPSTREAM_REPO}/releases/tag/v2.37.0`,
+        downloadUrl: `https://github.com/${UPSTREAM_REPO}/releases/download/v2.37.0/app.asar`,
+        expectedSha256: fakeSha,
+      }),
+      download: async (checkInfo, opts) => {
+        dlCalls.push({ forceVersionMismatch: Boolean(opts?.forceVersionMismatch), sha: checkInfo.expectedSha256 });
+        return { stageDir: home, stagedAsar: join(home, 'fake.asar'), actualSha: fakeSha };
+      },
+      swap: () => ({ launched: true, backupPath: fakeLocal.backupPath, logPath: 'test.log' }),
+    },
+  });
+
+  const host = createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (assets[url.pathname]) {
+      const [file, type] = assets[url.pathname];
+      return res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' }).end(readFileSync(join('dist', file)));
+    }
+    if (url.pathname === '/preload.js') return res.writeHead(200, { 'Content-Type': 'text/javascript' }).end(
+      'window.sidecar = {conversationId:' + JSON.stringify(ids[0]) +
+      ', fetch: (path, init) => fetch("/api" + path, init), ui:{toggleConversation: () => {}}};');
+    const path = url.pathname.slice(4);
+    let payload = {};
+    if (req.method === 'POST') {
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      payload = JSON.parse(Buffer.concat(chunks));
+    }
+    if (path === '/tree') {
+      const result = await service(payload.tool, payload.args, ids[0]);
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, result }));
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise((r) => host.listen(0, '127.0.0.1', r));
+
+  let browser;
+  try {
+    browser = await chromium.launch({ ...(existsSync(browserPath) ? { executablePath: browserPath } : {}) });
+    const ctx = await browser.newContext({ viewport: { width: 1024, height: 740 }, locale: 'zh-CN' });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('http://127.0.0.1:' + host.address().port + '/?lang=zh-CN');
+    await page.locator('[data-node="' + ids[0] + '"]').waitFor();
+
+    await page.locator('#project-more summary').click();
+    await page.locator('#open-i18n').click();
+    await page.locator('#i18n-dialog[open]').waitFor();
+    await page.locator('.i18n-badge[data-state="warn"]').waitFor();
+
+    // Secondary risk checkbox must be visible and apply must require BOTH checkboxes
+    assert.equal(await page.locator('#i18n-force-wrap').isVisible(), true);
+    assert.equal(await page.locator('#i18n-apply').isDisabled(), true);
+    assert.match(await page.locator('#i18n-apply').textContent(), /仍强行汉化 \(v2\.37\.0\)/);
+
+    await page.locator('#i18n-confirm').check();
+    assert.equal(await page.locator('#i18n-apply').isDisabled(), true);
+
+    await page.locator('#i18n-force-confirm').check();
+    assert.equal(await page.locator('#i18n-apply').isDisabled(), false);
+
+    await page.locator('#i18n-apply').click();
+    await page.locator('#i18n-status').getByText(/外部汉化进程已启动/).waitFor();
+
+    assert.deepEqual(dlCalls, [{ forceVersionMismatch: true, sha: fakeSha }]);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

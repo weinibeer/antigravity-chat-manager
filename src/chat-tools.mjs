@@ -10,6 +10,70 @@ import { statusName } from './review.mjs';
 export const PREVIEW_LIMIT = 80;
 export const SEARCH_MAX_FILES = 250;
 export const SEARCH_MAX_RESULTS = 35;
+export const SEARCH_SNIPPETS_PER_CHAT = 5;
+
+function isSubagentStep(step) {
+  return /SUBAGENT/i.test(step.type) || /SUBAGENT/i.test(String(step.source ?? '')) ||
+    (Array.isArray(step.tool_calls) && step.tool_calls.some((tool) =>
+      /^(?:invoke_subagent|swarm|run_workflow)$/i.test(String(tool?.name ?? ''))));
+}
+
+// Compute exact turn boundaries matching src/native-history.mjs so any matched search snippet
+// or preview message maps 1-to-1 to a valid Antigravity ForkConversation step index.
+export function computeMessageTurnMeta(steps, messages) {
+  const byStep = new Map(messages.map((m, idx) => [m.index, { idx, role: m.role }]));
+  const turnBoundaryAfter = new Map(); // turn -> step_index | 'latest'
+  const turnSubagents = new Map(); // turn -> boolean
+  const msgTurn = new Array(messages.length).fill(0);
+  const msgForkBefore = new Array(messages.length).fill(null);
+
+  let turn = 0;
+  let hasReply = false;
+  let subagents = false;
+
+  for (const item of steps) {
+    const entry = byStep.get(item.step_index);
+    if (item.type === 'USER_INPUT' && item.source === 'USER_EXPLICIT') {
+      if (hasReply && !subagents) {
+        turnBoundaryAfter.set(turn, item.step_index - 1);
+      }
+      turn++;
+      hasReply = false;
+      turnSubagents.set(turn, subagents);
+      if (entry) {
+        msgTurn[entry.idx] = turn;
+        if (turn > 1 && turnBoundaryAfter.has(turn - 1)) {
+          msgForkBefore[entry.idx] = item.step_index - 1;
+        }
+      }
+      continue;
+    }
+    if (entry) msgTurn[entry.idx] = turn;
+    if (isSubagentStep(item)) {
+      subagents = true;
+      if (turn) turnSubagents.set(turn, true);
+    } else if (turn && entry?.role === 'assistant') {
+      hasReply = true;
+      if (subagents) turnSubagents.set(turn, true);
+    }
+  }
+  if (hasReply && !subagents && turn) {
+    turnBoundaryAfter.set(turn, 'latest');
+  }
+
+  return messages.map((m, idx) => {
+    const t = msgTurn[idx] || 0;
+    const blockedBySubagents = Boolean(turnSubagents.get(t));
+    const forkAfter = t && !blockedBySubagents ? (turnBoundaryAfter.get(t) ?? null) : null;
+    return {
+      stepIndex: m.index,
+      turn: t,
+      forkAfter,
+      forkBefore: m.role === 'user' ? msgForkBefore[idx] : null,
+      subagents: blockedBySubagents,
+    };
+  });
+}
 
 export function estimateTokens(text) {
   if (!text) return 0;
@@ -79,23 +143,52 @@ export function inspectTranscript(home, id) {
       textChars,
     },
     messages,
+    steps,
   };
 }
 
-export function previewChat(home, id, limit = PREVIEW_LIMIT) {
-  const { stats, messages } = inspectTranscript(home, id);
-  const sliced = messages.length > limit ? messages.slice(-limit) : messages;
-  const startNumber = messages.length - sliced.length + 1;
+export function previewChat(home, id, options = PREVIEW_LIMIT) {
+  const limit = typeof options === 'number' ? options : (options?.limit ?? PREVIEW_LIMIT);
+  const rawFocus = typeof options === 'object' && options !== null ? options.focusNumber : null;
+  const { stats, messages, steps } = inspectTranscript(home, id);
+  const turnMeta = computeMessageTurnMeta(steps, messages);
+  const total = messages.length;
+
+  let winStart = Math.max(0, total - limit);
+  let focusNumber = null;
+  if (Number.isSafeInteger(rawFocus) && rawFocus >= 1 && total > 0) {
+    focusNumber = Math.min(rawFocus, total);
+    const focusIdx = focusNumber - 1;
+    if (total > limit) {
+      winStart = Math.max(0, Math.min(focusIdx - Math.floor(limit / 3), total - limit));
+    } else {
+      winStart = 0;
+    }
+  }
+  const winEnd = Math.min(total, winStart + limit);
+  const sliced = messages.slice(winStart, winEnd);
   return {
     stats,
-    totalMessages: messages.length,
-    truncated: messages.length > limit,
-    messages: sliced.map((m, idx) => ({
-      number: startNumber + idx,
-      role: m.role,
-      text: m.text.slice(0, 3200),
-      clipped: m.text.length > 3200,
-    })),
+    totalMessages: total,
+    truncated: total > limit,
+    windowStart: total ? winStart + 1 : 0,
+    windowEnd: winEnd,
+    focusNumber,
+    messages: sliced.map((m, idx) => {
+      const absIdx = winStart + idx;
+      const meta = turnMeta[absIdx] ?? {};
+      return {
+        number: absIdx + 1,
+        stepIndex: m.index,
+        role: m.role,
+        turn: meta.turn ?? 0,
+        forkAfter: meta.forkAfter ?? null,
+        forkBefore: meta.forkBefore ?? null,
+        subagents: Boolean(meta.subagents),
+        text: m.text.slice(0, 3200),
+        clipped: m.text.length > 3200,
+      };
+    }),
   };
 }
 
@@ -297,16 +390,18 @@ export function searchProjectTranscripts(home, rows, project, rawQuery, { maxRes
   let scanned = 0;
 
   for (const row of targetRows) {
-    let messages;
+    let steps, messages;
     try {
       const raw = readLocalTranscript(home, row.id).toString('utf8');
       scanned++;
       if (!raw.toLowerCase().includes(lower)) continue;
-      messages = transcriptMessages(readTranscriptSteps(raw));
+      steps = readTranscriptSteps(raw);
+      messages = transcriptMessages(steps);
     } catch {
       continue;
     }
 
+    const turnMeta = computeMessageTurnMeta(steps, messages);
     let totalHits = 0;
     const snippets = [];
     for (let i = 0; i < messages.length; i++) {
@@ -314,14 +409,25 @@ export function searchProjectTranscripts(home, rows, project, rawQuery, { maxRes
       const hay = text.toLowerCase();
       let pos = hay.indexOf(lower);
       if (pos === -1) continue;
+      const meta = turnMeta[i] ?? {};
       while (pos !== -1) {
         totalHits++;
-        if (snippets.length < 3) {
+        if (snippets.length < SEARCH_SNIPPETS_PER_CHAT) {
           const start = Math.max(0, pos - 42);
           const end = Math.min(text.length, pos + needle.length + 58);
+          // Build a clean single-line phrase around the match for Ctrl+F locating in the main chat window.
+          const anchorStart = Math.max(0, pos - 14);
+          const anchorEnd = Math.min(text.length, pos + needle.length + 18);
+          const anchor = text.slice(anchorStart, anchorEnd).replace(/\s+/g, ' ').trim();
           snippets.push({
             number: i + 1,
+            stepIndex: messages[i].index,
             role: messages[i].role,
+            turn: meta.turn ?? 0,
+            forkAfter: meta.forkAfter ?? null,
+            forkBefore: meta.forkBefore ?? null,
+            subagents: Boolean(meta.subagents),
+            anchor,
             before: (start > 0 ? '…' : '') + text.slice(start, pos).replace(/\s+/g, ' '),
             hit: text.slice(pos, pos + needle.length),
             after: text.slice(pos + needle.length, end).replace(/\s+/g, ' ') + (end < text.length ? '…' : ''),

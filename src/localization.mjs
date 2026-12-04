@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import {
-  closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync,
+  closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -12,7 +12,7 @@ const execFileAsync = promisify(execFile);
 export const UPSTREAM_REPO = 'antigravity-cn-community/Antigravity-Chinese-Localization';
 export const UPSTREAM_URL = `https://github.com/${UPSTREAM_REPO}`;
 export const UPSTREAM_LICENSE = 'MIT';
-const USER_AGENT = 'antigravity-chat-manager/1.2.0';
+const USER_AGENT = 'antigravity-chat-manager/1.3.0';
 const MAX_ASAR_HEADER_BYTES = 16 * 1024 * 1024;
 const ALLOWED_HOSTS = new Set([
   'github.com',
@@ -288,6 +288,31 @@ export function detectAntigravityInstall({
             }
           } catch { /* ignore incompatible legacy backup */ }
         }
+        // After a cross-version force-patch (e.g. v2.37.0 applied onto v2.38.0), app.asar reports
+        // 2.37.0 while the pristine original is saved as app.asar.bak.2.38.0 — detect it so 1-click
+        // restore always works!
+        if (!backupExists) {
+          try {
+            const bakFiles = readdirSync(cand.resourcesDir)
+              .filter((f) => /^app\.asar\.bak(?:\..+)?$/i.test(f))
+              .map((f) => {
+                const full = join(cand.resourcesDir, f);
+                let mtimeMs = 0;
+                try { mtimeMs = statSync(full).mtimeMs; } catch { /* ignore */ }
+                return { full, mtimeMs };
+              })
+              .sort((a, b) => b.mtimeMs - a.mtimeMs);
+            for (const item of bakFiles) {
+              try {
+                const bv = readAsarPackageMeta(item.full).version;
+                backupPath = item.full;
+                backupExists = true;
+                backupVersion = bv;
+                break;
+              } catch { /* skip non-asar backup */ }
+            }
+          } catch { /* ignore readdir errors */ }
+        }
         return {
           found: true,
           platform,
@@ -299,8 +324,10 @@ export function detectAntigravityInstall({
           productName: meta.productName,
           asarSha256,
           backupPath,
+          installBackupPath: versionedBackup,
           backupExists,
           backupVersion,
+          backupIsCrossVersion: Boolean(backupExists && backupVersion && backupVersion !== meta.version),
           macosNeedsResign: platform === 'darwin',
         };
       } catch (err) {
@@ -502,6 +529,37 @@ async function fetchJson(url, fetchImpl) {
   return { status: res.status, ok: res.ok, data: res.ok && res.text ? JSON.parse(res.text) : null };
 }
 
+async function resolveReleasePatch(relData, fallbackTag, fetchImpl) {
+  const assets = Array.isArray(relData?.assets) ? relData.assets : [];
+  const asarAsset = assets.find((a) => a.name === 'app.asar') ?? assets.find((a) => a.name === 'app.asar.ready');
+  const shaAsset = assets.find((a) => a.name === 'SHA256SUMS.txt');
+  if (!asarAsset || !shaAsset || !isAllowedDownloadUrl(asarAsset.browser_download_url) || !isAllowedDownloadUrl(shaAsset.browser_download_url)) {
+    return { ok: false, status: 'missing_assets' };
+  }
+  let shaText = '';
+  try {
+    const sr = await fetchTextResilient(shaAsset.browser_download_url, { accept: 'text/plain', fetchImpl });
+    if (!sr.ok) throw Error(`http_${sr.status}`);
+    shaText = sr.text;
+  } catch (err) {
+    return { ok: false, status: 'network_error', error: err?.message || 'sha_fetch_failed' };
+  }
+  const sums = parseSha256Sums(shaText);
+  const expectedSha256 = sums.get(asarAsset.name) ?? sums.get('app.asar');
+  if (!expectedSha256) return { ok: false, status: 'missing_checksum' };
+  const releaseTag = relData.tag_name || fallbackTag;
+  return {
+    ok: true,
+    releaseTag,
+    releaseUrl: relData.html_url || `${UPSTREAM_URL}/releases/tag/${releaseTag}`,
+    publishedAt: relData.published_at || null,
+    assetName: asarAsset.name,
+    assetSize: Number(asarAsset.size) || 0,
+    downloadUrl: asarAsset.browser_download_url,
+    expectedSha256,
+  };
+}
+
 export async function checkUpstreamLocalization(localInfo, { fetchImpl = globalThis.fetch } = {}) {
   const base = {
     upstreamRepo: UPSTREAM_REPO,
@@ -523,56 +581,76 @@ export async function checkUpstreamLocalization(localInfo, { fetchImpl = globalT
 
   if (relRes.status === 404) {
     let latestTag = null;
+    let latestPatch = null;
     try {
       const latestRes = await fetchJson(`https://api.github.com/repos/${UPSTREAM_REPO}/releases/latest`, fetchImpl);
-      if (latestRes.ok && latestRes.data?.tag_name) latestTag = latestRes.data.tag_name;
+      if (latestRes.ok && latestRes.data?.tag_name) {
+        latestTag = latestRes.data.tag_name;
+        const resolved = await resolveReleasePatch(latestRes.data, latestTag, fetchImpl);
+        if (resolved.ok) latestPatch = resolved;
+      }
     } catch { /* ignore */ }
-    return { ...base, status: 'version_mismatch', matched: false, alreadyLocalized: false, expectedTag: tag, latestTag };
+    if (latestPatch && localInfo.asarSha256 === latestPatch.expectedSha256) {
+      return {
+        ...base,
+        status: 'already_localized',
+        matched: true,
+        forceMatched: true,
+        alreadyLocalized: true,
+        expectedTag: tag,
+        latestTag,
+        ...latestPatch,
+      };
+    }
+    return {
+      ...base,
+      status: 'version_mismatch',
+      matched: false,
+      alreadyLocalized: false,
+      expectedTag: tag,
+      latestTag,
+      canForceApply: Boolean(latestPatch),
+      ...(latestPatch ? {
+        releaseTag: latestPatch.releaseTag,
+        releaseUrl: latestPatch.releaseUrl,
+        publishedAt: latestPatch.publishedAt,
+        assetName: latestPatch.assetName,
+        assetSize: latestPatch.assetSize,
+        downloadUrl: latestPatch.downloadUrl,
+        expectedSha256: latestPatch.expectedSha256,
+      } : {}),
+    };
   }
   if (!relRes.ok || !relRes.data) {
     return { ...base, status: 'upstream_error', matched: false, alreadyLocalized: false, httpStatus: relRes.status };
   }
 
-  const assets = Array.isArray(relRes.data.assets) ? relRes.data.assets : [];
-  const asarAsset = assets.find((a) => a.name === 'app.asar') ?? assets.find((a) => a.name === 'app.asar.ready');
-  const shaAsset = assets.find((a) => a.name === 'SHA256SUMS.txt');
-  if (!asarAsset || !shaAsset || !isAllowedDownloadUrl(asarAsset.browser_download_url) || !isAllowedDownloadUrl(shaAsset.browser_download_url)) {
-    return { ...base, status: 'missing_assets', matched: false, alreadyLocalized: false };
+  const patch = await resolveReleasePatch(relRes.data, tag, fetchImpl);
+  if (!patch.ok) {
+    return { ...base, status: patch.status, matched: false, alreadyLocalized: false, ...(patch.error ? { error: patch.error } : {}) };
   }
 
-  let shaText = '';
-  try {
-    const sr = await fetchTextResilient(shaAsset.browser_download_url, { accept: 'text/plain', fetchImpl });
-    if (!sr.ok) throw Error(`http_${sr.status}`);
-    shaText = sr.text;
-  } catch (err) {
-    return { ...base, status: 'network_error', matched: false, alreadyLocalized: false, error: err?.message || 'sha_fetch_failed' };
-  }
-
-  const sums = parseSha256Sums(shaText);
-  const expectedSha256 = sums.get(asarAsset.name) ?? sums.get('app.asar');
-  if (!expectedSha256) {
-    return { ...base, status: 'missing_checksum', matched: false, alreadyLocalized: false };
-  }
-
-  const alreadyLocalized = localInfo.asarSha256 === expectedSha256;
+  const alreadyLocalized = localInfo.asarSha256 === patch.expectedSha256;
   return {
     ...base,
     status: alreadyLocalized ? 'already_localized' : 'ready',
     matched: true,
     alreadyLocalized,
-    releaseTag: relRes.data.tag_name || tag,
-    releaseUrl: relRes.data.html_url || `${UPSTREAM_URL}/releases/tag/${tag}`,
-    publishedAt: relRes.data.published_at || null,
-    assetName: asarAsset.name,
-    assetSize: Number(asarAsset.size) || 0,
-    downloadUrl: asarAsset.browser_download_url,
-    expectedSha256,
+    releaseTag: patch.releaseTag,
+    releaseUrl: patch.releaseUrl,
+    publishedAt: patch.publishedAt,
+    assetName: patch.assetName,
+    assetSize: patch.assetSize,
+    downloadUrl: patch.downloadUrl,
+    expectedSha256: patch.expectedSha256,
   };
 }
 
-export async function downloadAndVerifyPatch(checkResult, { fetchImpl = globalThis.fetch, stageBase, home = homedir() } = {}) {
-  if (!checkResult?.matched || !checkResult.downloadUrl || !checkResult.expectedSha256) {
+export async function downloadAndVerifyPatch(checkResult, {
+  fetchImpl = globalThis.fetch, stageBase, home = homedir(), forceVersionMismatch = false,
+} = {}) {
+  const allowedToDownload = Boolean(checkResult?.matched) || Boolean(forceVersionMismatch && checkResult?.canForceApply);
+  if (!allowedToDownload || !checkResult?.downloadUrl || !checkResult?.expectedSha256) {
     throw Error('i18n_not_ready');
   }
   if (!isAllowedDownloadUrl(checkResult.downloadUrl)) throw Error('i18n_untrusted_url');
@@ -623,18 +701,28 @@ export async function downloadAndVerifyPatch(checkResult, { fetchImpl = globalTh
     if (actualSha !== checkResult.expectedSha256) throw Error('i18n_checksum_mismatch');
 
     const meta = readAsarPackageMeta(stagedAsar);
-    if (meta.version !== checkResult.local.version) throw Error('i18n_version_mismatch');
+    if (!forceVersionMismatch && meta.version !== checkResult.local.version) throw Error('i18n_version_mismatch');
 
-    return { stageDir, stagedAsar, actualSha, size: fileSize };
+    return { stageDir, stagedAsar, actualSha, size: fileSize, patchVersion: meta.version };
   } catch (err) {
     rmSync(stageDir, { recursive: true, force: true });
     throw err;
   }
 }
 
+export function encodePsUtf16(script) {
+  return Buffer.from(String(script), 'utf16le').toString('base64');
+}
+
 function launchWinScriptOutsideJob(scriptPath, taskName) {
   const psPath = winPowerShellPath();
-  const args = `-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "${scriptPath}"`;
+  // Encode a tiny UTF-16LE bootstrap so PowerShell reads the UTF-8 swap script in memory via
+  // [ScriptBlock]::Create(...) — immune BOTH to Windows `AllSigned` -File execution policies
+  // AND to GBK/UTF-8 Chinese-username path mojibake!
+  const b64Path = Buffer.from(scriptPath, 'utf8').toString('base64');
+  const bootstrap = `$p=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64Path}')); & ([ScriptBlock]::Create([IO.File]::ReadAllText($p,[Text.Encoding]::UTF8)))`;
+  const encodedBootstrap = encodePsUtf16(bootstrap);
+  const args = `-NoProfile -WindowStyle Hidden -EncodedCommand ${encodedBootstrap}`;
   // Antigravity sidecars run inside a Windows Job Object. Using Task Scheduler COM
   // (TASK_LOGON_INTERACTIVE_TOKEN = 3, zero admin needed) starts the swapper in the user's
   // interactive desktop session under Task Scheduler's independent Job Object so stopping
@@ -657,14 +745,14 @@ function launchWinScriptOutsideJob(scriptPath, taskName) {
     '$reg.Run($null) | Out-Null',
   ].join('; ');
   try {
-    execFileSync(psPath, ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', launcher], {
+    execFileSync(psPath, ['-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', encodePsUtf16(launcher)], {
       encoding: 'utf8',
       timeout: 8000,
       windowsHide: true,
     });
     return true;
   } catch {
-    const child = spawn(psPath, ['-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', scriptPath], {
+    const child = spawn(psPath, ['-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', encodedBootstrap], {
       detached: true,
       stdio: 'ignore',
       windowsHide: true,
@@ -675,7 +763,8 @@ function launchWinScriptOutsideJob(scriptPath, taskName) {
 }
 
 export function launchDetachedLocalizationSwap({
-  mode, localInfo, stagedAsar, expectedSha256, stageDir, home = homedir(), dryRun = false,
+  mode, localInfo, stagedAsar, expectedSha256, stageDir, home = homedir(),
+  allowCrossVersionRestore = false, dryRun = false,
 }) {
   if (!['install', 'restore'].includes(mode)) throw Error('i18n_mode');
   if (!localInfo?.found) throw Error('i18n_install_not_found');
@@ -683,9 +772,12 @@ export function launchDetachedLocalizationSwap({
   if (mode === 'restore') {
     if (!localInfo.backupExists || !localInfo.backupPath) throw Error('i18n_backup_missing');
     const bkMeta = readAsarPackageMeta(localInfo.backupPath);
-    if (bkMeta.version !== localInfo.version) throw Error('i18n_backup_version_mismatch');
+    if (!allowCrossVersionRestore && bkMeta.version !== localInfo.version) throw Error('i18n_backup_version_mismatch');
   }
 
+  const targetBackupPath = mode === 'install'
+    ? (localInfo.backupExists ? localInfo.backupPath : (localInfo.installBackupPath || localInfo.backupPath))
+    : localInfo.backupPath;
   const baseTmp = safeTempBase(home);
   const logPath = join(baseTmp, 'acm-localization-last.log');
   if (localInfo.platform === 'win32') {
@@ -696,13 +788,14 @@ export function launchDetachedLocalizationSwap({
       '$ErrorActionPreference = "Stop"',
       `$log = ${psSingleQuote(logPath)}`,
       `$asar = ${psSingleQuote(localInfo.asarPath)}`,
-      `$backup = ${psSingleQuote(localInfo.backupPath)}`,
+      `$backup = ${psSingleQuote(targetBackupPath)}`,
       `$exe = ${psSingleQuote(localInfo.exePath || '')}`,
       `$mode = ${psSingleQuote(mode)}`,
       `$staged = ${psSingleQuote(stagedAsar || '')}`,
       `$expectedSha = ${psSingleQuote(expectedSha256 || '')}`,
       `$stageDir = ${psSingleQuote(stageDir || '')}`,
       `$taskName = ${psSingleQuote(taskName)}`,
+      `$selfScript = ${psSingleQuote(scriptPath)}`,
       'function Log($m) { Add-Content -LiteralPath $log -Value ((Get-Date -Format o) + " " + $m) -Encoding UTF8 }',
       'Set-Content -LiteralPath $log -Value ("Start mode=" + $mode) -Encoding UTF8',
       'Start-Sleep -Seconds 2',
@@ -741,14 +834,14 @@ export function launchDetachedLocalizationSwap({
       '  if ($stageDir -and (Test-Path -LiteralPath $stageDir)) { Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue }',
       '  if ($exe -and (Test-Path -LiteralPath $exe)) { Start-Process -FilePath $exe }',
       '  try { $s = New-Object -ComObject "Schedule.Service"; $s.Connect(); $s.GetFolder("\\").DeleteTask($taskName, 0) } catch {}',
-      '  Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue',
+      '  if ($selfScript -and (Test-Path -LiteralPath $selfScript)) { Remove-Item -LiteralPath $selfScript -Force -ErrorAction SilentlyContinue }',
       '}',
     ];
-    writeFileSync(scriptPath, lines.join('\r\n') + '\r\n', 'utf8');
+    writeFileSync(scriptPath, '\uFEFF' + lines.join('\r\n') + '\r\n', 'utf8');
     if (!dryRun) {
       launchWinScriptOutsideJob(scriptPath, taskName);
     }
-    return { launched: true, scriptPath, logPath, backupPath: localInfo.backupPath };
+    return { launched: true, scriptPath, logPath, backupPath: targetBackupPath };
   }
 
   // macOS & Linux detached shell helper

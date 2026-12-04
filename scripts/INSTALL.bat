@@ -1,3 +1,6 @@
 @echo off
+setlocal
 chcp 65001 >nul
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" %*
+set "ACM_INSTALLER_DIR=%~dp0"
+set "ACM_INSTALL_PS1=%~dp0install.ps1"
+powershell.exe -NoProfile -Command "& ([ScriptBlock]::Create([IO.File]::ReadAllText($env:ACM_INSTALL_PS1,[Text.Encoding]::UTF8))) %*"

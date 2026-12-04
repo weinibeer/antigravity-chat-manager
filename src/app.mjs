@@ -53,14 +53,14 @@ const app = contextual
       return (await bridge.request('/tree', { tool: name, args })).result;
     },
   }
-  : new App({ name: 'Antigravity Chat Manager', version: '1.2.0' }, {}, { autoResize: false });
+  : new App({ name: 'Antigravity Chat Manager', version: '1.3.0' }, {}, { autoResize: false });
 
 const collapsed = new Set(), compared = new Set();
 let state = { status: 'loading', rows: [] }, project = '', selected = '', dirty = false, parentDirty = false;
 let pending = false, view = 'tree', comparison, reviewQueue = 'all', treeStatusFilter = 'all';
 let treeSortMode = 'hierarchy', showArchived = false, fulltextMode = false, detailTab = 'notes';
 let toastTimer, currentSaveHandler = null, fulltextTimer = null, fulltextSeq = 0, previewSeq = 0;
-let previewCache = new Map();
+let previewCache = new Map(), previewFocus = null;
 
 const visibleViews = ['.workspace-tools', '.workspace'];
 const narrowLayout = window.matchMedia('(max-width: 620px)');
@@ -134,16 +134,18 @@ function showDetails(open, focus = true) {
   (control?.getClientRects().length ? control : $('view-' + view)).focus();
 }
 
-function select(id, tab = null) {
+function select(id, tab = null, forceRender = false) {
   if (id !== selected) {
     if (!keepChanges()) return;
     selected = id;
     if (tab) detailTab = tab;
+    if (!forceRender) previewFocus = null;
     renderList();
     renderDetail();
-  } else if (tab && detailTab !== tab) {
+  } else if (forceRender || (tab && detailTab !== tab)) {
     if (!keepChanges()) return;
-    detailTab = tab;
+    if (tab) detailTab = tab;
+    if (!forceRender) previewFocus = null;
     renderDetail();
   }
   showDetails(true);
@@ -306,6 +308,137 @@ function setFulltextMode(enabled, runNow = true) {
   }
 }
 
+function jumpToSearchHit(chatId, number, highlightQuery = '') {
+  previewFocus = { id: chatId, number, query: highlightQuery };
+  select(chatId, 'preview', true);
+}
+
+async function openAndLocateHit(row, snippet, term, { copyPhrase = false } = {}) {
+  if (!row) return;
+  const phrase = (snippet?.anchor || snippet?.hit || term || '').trim();
+  const isDifferent = Boolean(bridge?.canOpen && row.id !== bridge.active());
+  if (isDifferent) {
+    const stepOpt = Number.isSafeInteger(snippet?.stepIndex) ? { stepIndex: snippet.stepIndex } : undefined;
+    bridge.open(row.id, stepOpt).catch(() => tell(t('forkOpenFailed'), true));
+  }
+  if (copyPhrase && phrase) {
+    try { await navigator.clipboard.writeText(phrase); } catch { /* clipboard optional */ }
+  }
+  jumpToSearchHit(row.id, snippet?.number ?? 1, term);
+  const key = copyPhrase
+    ? (isDifferent ? 'locateCopiedHost' : 'locateCopiedActive')
+    : (isDifferent ? 'locateOpenedMainHost' : 'locateOpenedActive');
+  tell(t(key, {
+    phrase: phrase.slice(0, 32),
+    n: snippet?.number ?? 1,
+    turn: snippet?.turn || '?',
+  }));
+}
+
+function forkFromLocation(row, { focusStep, mode = 'reply', turn = 0, number = 0 }) {
+  if (!bridge || !row?.available || focusStep == null) return;
+  const focusBanner = turn
+    ? t('forkLockedHit', { turn, n: number || '?' })
+    : '';
+  nativeActions.openFork(row, { focusStep, mode, focusBanner });
+}
+
+let ctxMenuAnchor = null;
+
+function positionContextMenu(event) {
+  ctxMenuAnchor = event?.target instanceof Node ? event.target : null;
+  ctxMenu.hidden = false;
+  const rect = ctxMenu.getBoundingClientRect();
+  const x = Math.min(event.clientX, window.innerWidth - rect.width - 8);
+  const y = Math.min(event.clientY, window.innerHeight - rect.height - 8);
+  ctxMenu.style.left = Math.max(8, x) + 'px';
+  ctxMenu.style.top = Math.max(8, y) + 'px';
+}
+
+function showSearchHitContextMenu(hit, snippet, term, event) {
+  event.preventDefault();
+  event.stopPropagation();
+  hideContextMenu();
+  const row = state.rows.find((r) => r.id === hit.id);
+  const targetSnippet = snippet ?? hit.snippets?.[0];
+  if (!row || !targetSnippet) return;
+
+  const frag = document.createDocumentFragment();
+  const addItem = (labelText, glyph, action, disabled = false) => {
+    const item = button(labelText, 'ctx-item', () => { hideContextMenu(); action(); }, glyph);
+    item.setAttribute('role', 'menuitem');
+    item.disabled = disabled;
+    frag.append(item);
+  };
+  const divider = () => frag.append(el('div', '', 'ctx-divider'));
+
+  if (bridge?.canOpen && row.available && row.id !== bridge.active()) {
+    addItem(
+      t('ctxOpenMainAtHit', { n: targetSnippet.number }),
+      ArrowUpRight,
+      () => void openAndLocateHit(row, targetSnippet, term),
+    );
+  }
+  addItem(
+    t('ctxJumpToHit', { n: targetSnippet.number }),
+    LocateFixed,
+    () => jumpToSearchHit(row.id, targetSnippet.number, term),
+  );
+  addItem(
+    t('ctxCopyLocate'),
+    Clipboard,
+    () => void openAndLocateHit(row, targetSnippet, term, { copyPhrase: true }),
+  );
+
+  divider();
+
+  if (bridge && row.available) {
+    if (targetSnippet.forkAfter != null) {
+      const label = targetSnippet.forkAfter === 'latest'
+        ? t('ctxForkLatestHit')
+        : t('ctxForkAfterHit', { turn: targetSnippet.turn });
+      addItem(label, GitBranchPlus, () => forkFromLocation(row, {
+        focusStep: targetSnippet.forkAfter,
+        mode: 'reply',
+        turn: targetSnippet.turn,
+        number: targetSnippet.number,
+      }));
+    } else {
+      addItem(
+        targetSnippet.subagents ? t('ctxForkHitBlocked') : t('ctxForkHitUnavailable'),
+        GitBranchPlus,
+        () => {},
+        true,
+      );
+    }
+    if (targetSnippet.role === 'user' && targetSnippet.forkBefore != null) {
+      addItem(
+        t('ctxForkBeforeHit', { turn: targetSnippet.turn }),
+        GitBranch,
+        () => forkFromLocation(row, {
+          focusStep: targetSnippet.forkBefore,
+          mode: 'before',
+          turn: targetSnippet.turn,
+          number: targetSnippet.number,
+        }),
+      );
+    }
+  } else {
+    addItem(t('ctxForkHitSidecarOnly'), GitBranchPlus, () => {}, true);
+  }
+
+  divider();
+
+  addItem(t('ctxViewNotes'), Eye, () => select(row.id, 'notes'));
+  addItem(t('ctxHandoff'), Sparkles, () => void openHandoffDialog(row));
+  addItem(t('ctxExport'), FileDown, () => openExportDialog({
+    project, projectTitle: selectedProject().title, targetId: row.id, targetTitle: row.title, initialScope: 'single',
+  }));
+
+  ctxMenu.replaceChildren(frag);
+  positionContextMenu(event);
+}
+
 async function triggerFulltextSearch(immediate = false) {
   clearTimeout(fulltextTimer);
   if (!fulltextMode) return;
@@ -332,7 +465,9 @@ async function triggerFulltextSearch(immediate = false) {
         return;
       }
       const { results, scanned } = reply.structuredContent;
-      statusEl.textContent = t('fulltextSummary', { scanned, hits: results.length });
+      statusEl.textContent = results.length
+        ? `${t('fulltextSummary', { scanned, hits: results.length })} · ${t('fulltextRightClickHint')}`
+        : t('fulltextSummary', { scanned, hits: results.length });
       if (!results.length) {
         list.replaceChildren(el('li', t('fulltextEmpty'), 'empty'));
         return;
@@ -340,26 +475,42 @@ async function triggerFulltextSearch(immediate = false) {
       const frag = document.createDocumentFragment();
       for (const hit of results) {
         const li = el('li');
-        const card = button('', 'ft-card', () => select(hit.id, 'preview'));
+        const card = el('div', undefined, 'ft-card');
         card.dataset.active = String(hit.id === selected);
-        const head = el('div', undefined, 'ft-head');
-        head.append(el('span', hit.title, 'ft-title'), el('span', t('fulltextHitCount', { n: hit.totalHits }), 'badge badge-count'));
-        const snippets = el('div', undefined, 'ft-snippets');
-        for (const s of hit.snippets) {
-          const line = el('div', undefined, 'ft-snippet');
-          const role = el('span', s.role === 'user' ? t('compareRoleUser') : t('compareRoleAi'),
-            'role-tag ' + (s.role === 'user' ? 'role-user' : 'role-assistant'));
-          line.append(role, document.createTextNode(` #${s.number} ${s.before}`));
-          line.append(el('mark', s.hit), document.createTextNode(s.after));
-          snippets.append(line);
-        }
-        card.append(head, snippets);
+        card.dataset.chatId = hit.id;
+        const firstSnippet = hit.snippets[0];
+        const headBtn = button('', 'ft-head-btn', () => {
+          if (firstSnippet) jumpToSearchHit(hit.id, firstSnippet.number, term);
+          else select(hit.id, 'preview');
+        });
+        headBtn.append(el('span', hit.title, 'ft-title'), el('span', t('fulltextHitCount', { n: hit.totalHits }), 'badge badge-count'));
+        headBtn.addEventListener('contextmenu', (e) => showSearchHitContextMenu(hit, firstSnippet, term, e));
         if (bridge?.canOpen && hit.id !== bridge.active()) {
-          card.addEventListener('dblclick', () => {
+          headBtn.addEventListener('dblclick', () => {
             const row = state.rows.find((r) => r.id === hit.id);
             if (row) openChat(row);
           });
         }
+        const snippets = el('div', undefined, 'ft-snippets');
+        for (const s of hit.snippets) {
+          const line = button('', 'ft-snippet', () => jumpToSearchHit(hit.id, s.number, term));
+          line.dataset.number = String(s.number);
+          if (s.turn) line.dataset.turn = String(s.turn);
+          line.title = t('fulltextRightClickHint');
+          const role = el('span', s.role === 'user' ? t('compareRoleUser') : t('compareRoleAi'),
+            'role-tag ' + (s.role === 'user' ? 'role-user' : 'role-assistant'));
+          line.append(role, document.createTextNode(` #${s.number} ${s.before}`));
+          line.append(el('mark', s.hit), document.createTextNode(s.after));
+          line.addEventListener('contextmenu', (e) => showSearchHitContextMenu(hit, s, term, e));
+          if (bridge?.canOpen && hit.id !== bridge.active()) {
+            line.addEventListener('dblclick', () => {
+              const row = state.rows.find((r) => r.id === hit.id);
+              if (row) void openAndLocateHit(row, s, term);
+            });
+          }
+          snippets.append(line);
+        }
+        card.append(headBtn, snippets);
         li.append(card);
         frag.append(li);
       }
@@ -375,6 +526,7 @@ async function triggerFulltextSearch(immediate = false) {
 // Floating Context Menu
 const ctxMenu = $('node-context-menu');
 function hideContextMenu() {
+  ctxMenuAnchor = null;
   ctxMenu.hidden = true;
   ctxMenu.replaceChildren();
 }
@@ -448,12 +600,7 @@ function showContextMenu(node, event) {
   });
 
   ctxMenu.replaceChildren(frag);
-  ctxMenu.hidden = false;
-  const rect = ctxMenu.getBoundingClientRect();
-  const x = Math.min(event.clientX, window.innerWidth - rect.width - 8);
-  const y = Math.min(event.clientY, window.innerHeight - rect.height - 8);
-  ctxMenu.style.left = Math.max(8, x) + 'px';
-  ctxMenu.style.top = Math.max(8, y) + 'px';
+  positionContextMenu(event);
 }
 
 document.addEventListener('click', (event) => {
@@ -462,7 +609,13 @@ document.addEventListener('click', (event) => {
   }
   if (!ctxMenu.hidden && !ctxMenu.contains(event.target)) hideContextMenu();
 });
-document.addEventListener('scroll', hideContextMenu, true);
+document.addEventListener('scroll', (event) => {
+  if (ctxMenu.hidden) return;
+  if (event.target instanceof Node && ctxMenu.contains(event.target)) return;
+  if (!ctxMenuAnchor || (event.target instanceof Node && event.target.contains(ctxMenuAnchor))) {
+    hideContextMenu();
+  }
+}, true);
 
 function renderStatusChips() {
   const host = $('tree-status-chips');
@@ -914,12 +1067,100 @@ function lineagePanel(node) {
   return nav;
 }
 
+function appendHighlightedText(container, text, highlightQuery) {
+  const needle = String(highlightQuery ?? '').trim();
+  if (needle.length < 2) {
+    container.textContent = text;
+    return;
+  }
+  const lower = text.toLowerCase();
+  const needleLower = needle.toLowerCase();
+  let cursor = 0;
+  let hits = 0;
+  let pos = lower.indexOf(needleLower, cursor);
+  if (pos === -1) {
+    container.textContent = text;
+    return;
+  }
+  while (pos !== -1 && hits < 40) {
+    if (pos > cursor) container.append(document.createTextNode(text.slice(cursor, pos)));
+    container.append(el('mark', text.slice(pos, pos + needle.length)));
+    cursor = pos + needle.length;
+    hits++;
+    pos = lower.indexOf(needleLower, cursor);
+  }
+  if (cursor < text.length) container.append(document.createTextNode(text.slice(cursor)));
+}
+
+function showPreviewMsgContextMenu(node, msg, event) {
+  event.preventDefault();
+  event.stopPropagation();
+  hideContextMenu();
+  const frag = document.createDocumentFragment();
+  const addItem = (labelText, glyph, action, disabled = false) => {
+    const item = button(labelText, 'ctx-item', () => { hideContextMenu(); action(); }, glyph);
+    item.setAttribute('role', 'menuitem');
+    item.disabled = disabled;
+    frag.append(item);
+  };
+  if (bridge && node.available) {
+    if (msg.forkAfter != null) {
+      const label = msg.forkAfter === 'latest'
+        ? t('ctxForkLatestHit')
+        : t('ctxForkAfterHit', { turn: msg.turn });
+      addItem(label, GitBranchPlus, () => forkFromLocation(node, {
+        focusStep: msg.forkAfter, mode: 'reply', turn: msg.turn, number: msg.number,
+      }));
+    } else {
+      addItem(msg.subagents ? t('ctxForkHitBlocked') : t('ctxForkHitUnavailable'), GitBranchPlus, () => {}, true);
+    }
+    if (msg.role === 'user' && msg.forkBefore != null) {
+      addItem(t('ctxForkBeforeHit', { turn: msg.turn }), GitBranch, () => forkFromLocation(node, {
+        focusStep: msg.forkBefore, mode: 'before', turn: msg.turn, number: msg.number,
+      }));
+    }
+  } else {
+    addItem(t('ctxForkHitSidecarOnly'), GitBranchPlus, () => {}, true);
+  }
+  addItem(t('ctxCopyLocate'), Clipboard, async () => {
+    const phrase = msg.text.replace(/\s+/g, ' ').trim().slice(0, 48);
+    try { await navigator.clipboard.writeText(phrase); } catch { /* ignore */ }
+    tell(t('locateCopiedActive', { phrase: phrase.slice(0, 32), n: msg.number }));
+  });
+  ctxMenu.replaceChildren(frag);
+  positionContextMenu(event);
+}
+
+function scrollInsidePane(targetEl) {
+  let scroller = targetEl?.parentElement;
+  while (scroller && scroller !== document.body) {
+    const oy = getComputedStyle(scroller).overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && scroller.scrollHeight > scroller.clientHeight + 2) {
+      const box = scroller.getBoundingClientRect();
+      const rect = targetEl.getBoundingClientRect();
+      const nextTop = scroller.scrollTop + (rect.top - box.top) - (box.height - rect.height) / 2;
+      scroller.scrollTo({ top: Math.max(0, nextTop), behavior: 'smooth' });
+      return;
+    }
+    scroller = scroller.parentElement;
+  }
+}
+
 async function mountPreviewPane(node, hostEl) {
   const seq = ++previewSeq;
-  const cached = previewCache.get(node.id);
+  const focus = previewFocus?.id === node.id ? previewFocus : null;
+  const focusNum = focus?.number ?? null;
+  const highlightQuery = focus?.query ?? '';
+
+  const defaultCached = previewCache.get(node.id);
+  const coversFocus = (data) => !focusNum ||
+    (data?.messages?.length && data.messages[0].number <= focusNum && data.messages.at(-1).number >= focusNum);
+  const cacheKey = focusNum ? `${node.id}@${focusNum}` : node.id;
+  const cached = coversFocus(defaultCached) ? defaultCached : previewCache.get(cacheKey);
+
   const renderData = (data) => {
     const frag = document.createDocumentFragment();
-    const { stats, messages, totalMessages, truncated } = data;
+    const { stats, messages, totalMessages, truncated, windowStart, windowEnd } = data;
     const card = el('div', undefined, 'health-card');
     const top = el('div', undefined, 'health-top');
     const healthKey = stats.health === 'compaction_risk' ? 'healthRisk' : stats.health === 'heavy' ? 'healthHeavy' : 'healthHealthy';
@@ -941,39 +1182,80 @@ async function mountPreviewPane(node, hostEl) {
     frag.append(card);
 
     if (truncated) {
-      frag.append(el('p', t('previewTruncated', { shown: messages.length, total: totalMessages }), 'meta'));
+      if (focusNum && windowStart && windowEnd && windowEnd < totalMessages) {
+        const bar = el('div', undefined, 'preview-window-bar');
+        bar.append(
+          el('span', t('previewWindowRange', { start: windowStart, end: windowEnd, total: totalMessages, focus: focusNum })),
+          button(t('previewBackLatest'), 'text-button compact-btn', () => {
+            previewFocus = null;
+            void mountPreviewPane(node, hostEl);
+          }),
+        );
+        frag.append(bar);
+      } else {
+        frag.append(el('p', t('previewTruncated', { shown: messages.length, total: totalMessages }), 'meta'));
+      }
     }
     const stream = el('div', undefined, 'preview-stream');
+    let targetEl = null;
     if (!messages.length) {
       stream.append(el('p', t('previewEmpty'), 'empty'));
     } else {
       for (const m of messages) {
-        const msgEl = el('article', undefined, 'preview-msg');
+        const isTarget = focusNum != null && m.number === focusNum;
+        const msgEl = el('article', undefined, 'preview-msg' + (isTarget ? ' preview-msg-target' : ''));
         msgEl.dataset.role = m.role;
-        const head = el('div', undefined, 'transcript-msg-head');
-        head.append(
+        msgEl.dataset.number = String(m.number);
+        if (m.turn) msgEl.dataset.turn = String(m.turn);
+        if (isTarget) targetEl = msgEl;
+
+        const head = el('div', undefined, 'preview-msg-head');
+        const metaGroup = el('div', undefined, 'preview-msg-meta');
+        metaGroup.append(
           el('span', m.role === 'user' ? t('compareRoleUser') : t('compareRoleAi'),
             'role-tag ' + (m.role === 'user' ? 'role-user' : 'role-assistant')),
           el('span', '#' + m.number, 'meta'),
         );
-        msgEl.append(head, el('p', m.text + (m.clipped ? t('compareTruncated') : ''), 'preview-msg-body'));
+        head.append(metaGroup);
+        if (bridge && node.available && m.forkAfter != null) {
+          const forkBtn = button(t('previewForkHere'), 'preview-msg-fork', (e) => {
+            e.stopPropagation();
+            forkFromLocation(node, { focusStep: m.forkAfter, mode: 'reply', turn: m.turn, number: m.number });
+          }, GitBranchPlus);
+          forkBtn.title = m.forkAfter === 'latest'
+            ? t('ctxForkLatestHit')
+            : t('ctxForkAfterHit', { turn: m.turn });
+          head.append(forkBtn);
+        }
+
+        const body = el('p', undefined, 'preview-msg-body');
+        appendHighlightedText(body, m.text + (m.clipped ? t('compareTruncated') : ''), highlightQuery);
+        msgEl.append(head, body);
+        msgEl.addEventListener('contextmenu', (e) => showPreviewMsgContextMenu(node, m, e));
         stream.append(msgEl);
       }
     }
     frag.append(stream);
     hostEl.replaceChildren(frag);
+    if (targetEl) {
+      requestAnimationFrame(() => scrollInsidePane(targetEl));
+    }
   };
 
   if (cached) { renderData(cached); return; }
   hostEl.replaceChildren(el('p', t('previewLoading'), 'meta'));
   try {
-    const reply = await app.callServerTool({ name: 'tree_chat_preview', arguments: { id: node.id } }, { timeout: 10000 });
+    const args = focusNum ? { id: node.id, focusNumber: focusNum } : { id: node.id };
+    const reply = await app.callServerTool({ name: 'tree_chat_preview', arguments: args }, { timeout: 10000 });
     if (seq !== previewSeq) return;
     if (reply.isError || !reply.structuredContent) {
       hostEl.replaceChildren(el('p', t('previewEmpty'), 'empty'));
       return;
     }
-    previewCache.set(node.id, reply.structuredContent);
+    previewCache.set(cacheKey, reply.structuredContent);
+    if (!focusNum || reply.structuredContent.windowEnd >= reply.structuredContent.totalMessages) {
+      previewCache.set(node.id, reply.structuredContent);
+    }
     renderData(reply.structuredContent);
   } catch {
     if (seq === previewSeq) hostEl.replaceChildren(el('p', t('previewEmpty'), 'empty'));
@@ -1419,11 +1701,11 @@ const nativeActions = installNativeActions({
   bridge, icon, closeIcon: X,
   canEdit: () => !pending && keepChanges(),
   notify: (msg, warn, action) => tell(msg, warn, action),
-  onFork: async (id, source, initialGoal = '') => {
+  onFork: async (id, parentId, initialGoal = '', hostId = parentId) => {
     for (const delay of [0, 350, 950, 1600]) {
       if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-      if (bridge.active() !== source || !await run('tree_state')) break;
-      const createdRow = state.rows.find((node) => node.id === id && node.parent === source && node.available);
+      if (bridge.active() !== hostId || !await run('tree_state')) break;
+      const createdRow = state.rows.find((node) => node.id === id && node.parent === parentId && node.available);
       if (createdRow) {
         if (initialGoal) {
           await run('tree_update', {

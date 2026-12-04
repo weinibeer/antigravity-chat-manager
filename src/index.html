@@ -224,6 +224,10 @@
         <input type="checkbox" id="i18n-confirm">
         <span data-i18n="i18nConfirmText">我已知晓：汉化将自动备份原版 app.asar，短暂关闭并重启 Antigravity；替换 app.asar 会使官方原版数字签名失效，随时可一键还原。</span>
       </label>
+      <label id="i18n-force-wrap" class="check-label i18n-force-confirm" hidden>
+        <input type="checkbox" id="i18n-force-confirm">
+        <span id="i18n-force-label" data-i18n="i18nForceConfirmText">我已知晓跨版本强行汉化风险（可能导致界面错位、部分新功能失效或闪退），仍要强制应用上游最新汉化补丁（原版会自动备份，出问题可一键还原）。</span>
+      </label>
       <p id="i18n-status" class="meta" role="status"></p>
       <div class="actions dialog-footer">
         <button id="i18n-recheck" class="text-button" type="button" data-i18n="i18nRecheckBtn">重新检测</button>

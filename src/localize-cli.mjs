@@ -5,7 +5,13 @@ import {
 } from './localization.mjs';
 
 const args = new Set(process.argv.slice(2));
-const mode = args.has('--restore') ? 'restore' : args.has('--apply') ? 'apply' : 'check';
+const mode = args.has('--restore')
+  ? 'restore'
+  : args.has('--stage-only')
+    ? 'stage'
+    : args.has('--apply')
+      ? 'apply'
+      : 'check';
 
 (async () => {
   const local = detectAntigravityInstall();
@@ -49,6 +55,17 @@ const mode = args.has('--restore') ? 'restore' : args.has('--apply') ? 'apply' :
 
   console.log(`[i18n] Downloading & verifying ${checked.releaseTag} (${checked.expectedSha256.slice(0, 12)}...)...`);
   const dl = await downloadAndVerifyPatch(checked);
+  if (mode === 'stage') {
+    console.log('ACM_STAGE_JSON=' + JSON.stringify({
+      asarPath: local.asarPath,
+      backupPath: local.backupPath,
+      stagedAsar: dl.stagedAsar,
+      stageDir: dl.stageDir,
+      expectedSha256: checked.expectedSha256,
+      version: local.version,
+    }));
+    process.exit(0);
+  }
   try {
     if (!existsSync(local.backupPath)) {
       copyFileSync(local.asarPath, local.backupPath);

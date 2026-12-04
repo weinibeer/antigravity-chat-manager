@@ -288,6 +288,9 @@ export function installLocalizationDialog({ app, icon, notify }) {
   const customWrap = $('i18n-custom-wrap');
   const customInput = $('i18n-custom-path');
   const confirmBox = $('i18n-confirm');
+  const forceWrap = $('i18n-force-wrap');
+  const forceBox = $('i18n-force-confirm');
+  const forceLabel = $('i18n-force-label');
   const status = $('i18n-status');
   const recheckBtn = $('i18n-recheck');
   const restoreBtn = $('i18n-restore');
@@ -299,6 +302,7 @@ export function installLocalizationDialog({ app, icon, notify }) {
   let lastData = null;
 
   const currentCustomPath = () => customInput?.value?.trim() || '';
+  const isForceEligible = () => lastData?.status === 'version_mismatch' && Boolean(lastData?.canForceApply);
 
   const row = (label, valueNode) => {
     const line = document.createElement('div');
@@ -316,10 +320,18 @@ export function installLocalizationDialog({ app, icon, notify }) {
 
   const syncButtons = () => {
     const confirmed = confirmBox.checked;
+    const forceMode = isForceEligible();
+    const forceConfirmed = !forceMode || Boolean(forceBox?.checked);
     recheckBtn.disabled = busy;
     closeBtn.disabled = busy;
     if (customInput) customInput.disabled = busy;
-    applyBtn.disabled = busy || !confirmed || lastData?.status !== 'ready';
+    if (forceBox) forceBox.disabled = busy;
+    const canApplyNow = lastData?.status === 'ready' || (forceMode && forceConfirmed);
+    applyBtn.disabled = busy || !confirmed || !canApplyNow;
+    applyBtn.classList.toggle('i18n-apply-force', forceMode);
+    applyBtn.textContent = forceMode
+      ? t('i18nForceApplyBtn', { tag: lastData.releaseTag || lastData.latestTag || '?' })
+      : t('i18nApplyBtn');
     restoreBtn.disabled = busy || !confirmed || !lastData?.local?.backupExists;
   };
 
@@ -356,6 +368,14 @@ export function installLocalizationDialog({ app, icon, notify }) {
     if (customWrap) {
       customWrap.hidden = data.status !== 'install_not_found' && !currentCustomPath();
     }
+    if (forceWrap) {
+      const showForce = data.status === 'version_mismatch' && Boolean(data.canForceApply);
+      forceWrap.hidden = !showForce;
+      if (showForce && forceLabel) {
+        forceLabel.textContent = t('i18nForceConfirmWithTag', { tag: data.releaseTag || data.latestTag || '?' });
+      }
+      if (!showForce && forceBox) forceBox.checked = false;
+    }
 
     if (data.local?.found) {
       card.append(row(t('i18nLocalVer'), `Antigravity v${data.local.version} (${data.local.platform})`));
@@ -371,7 +391,7 @@ export function installLocalizationDialog({ app, icon, notify }) {
       card.append(note);
     }
 
-    if (data.matched) {
+    if (data.matched || (data.status === 'version_mismatch' && data.canForceApply)) {
       const link = document.createElement('a');
       link.href = data.releaseUrl;
       link.target = '_blank';
@@ -384,7 +404,8 @@ export function installLocalizationDialog({ app, icon, notify }) {
         code.title = data.expectedSha256;
         card.append(row(t('i18nShaLabel'), code));
       }
-    } else if (data.status === 'version_mismatch') {
+    }
+    if (data.status === 'version_mismatch') {
       const note = document.createElement('p');
       note.className = 'meta';
       note.textContent = t('i18nMismatchHint', {
@@ -443,13 +464,16 @@ export function installLocalizationDialog({ app, icon, notify }) {
   closeBtn.addEventListener('click', () => { if (!busy) dialog.close(); });
   dialog.addEventListener('cancel', (e) => { if (busy) e.preventDefault(); });
   confirmBox.addEventListener('change', syncButtons);
+  forceBox?.addEventListener('change', syncButtons);
   recheckBtn.addEventListener('click', () => { if (!busy) void runCheck(); });
   customInput?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !busy) { e.preventDefault(); void runCheck(); }
   });
 
   applyBtn.addEventListener('click', async () => {
-    if (busy || !confirmBox.checked || lastData?.status !== 'ready') return;
+    const forceMode = isForceEligible();
+    if (busy || !confirmBox.checked) return;
+    if (lastData?.status !== 'ready' && !(forceMode && forceBox?.checked)) return;
     busy = true;
     status.textContent = t('i18nApplying');
     syncButtons();
@@ -461,6 +485,7 @@ export function installLocalizationDialog({ app, icon, notify }) {
           expectedVersion: lastData.local.version,
           expectedSha256: lastData.expectedSha256,
           confirm: true,
+          ...(forceMode ? { forceVersionMismatch: true } : {}),
           ...(customPath ? { customPath } : {}),
         },
       }, { timeout: 150000 });
@@ -510,6 +535,8 @@ export function installLocalizationDialog({ app, icon, notify }) {
   return function openLocalization() {
     if (dialog.open) return;
     confirmBox.checked = false;
+    if (forceBox) forceBox.checked = false;
+    if (forceWrap) forceWrap.hidden = true;
     status.textContent = '';
     dialog.showModal();
     void runCheck();

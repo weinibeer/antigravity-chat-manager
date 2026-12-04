@@ -8,7 +8,13 @@
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
-$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$scriptDir = if ($env:ACM_INSTALLER_DIR) {
+  $env:ACM_INSTALLER_DIR.TrimEnd('\', '/')
+} elseif ($MyInvocation.MyCommand.Path) {
+  Split-Path -Parent $MyInvocation.MyCommand.Path
+} else {
+  (Get-Location).Path
+}
 $pluginSrc = if (Test-Path -LiteralPath (Join-Path $scriptDir 'antigravity-chat-manager\plugin.json')) {
   Join-Path $scriptDir 'antigravity-chat-manager'
 } elseif (Test-Path -LiteralPath (Join-Path $scriptDir '..\plugin.json')) {
@@ -29,8 +35,30 @@ function Finish([int]$Code) {
   exit $Code
 }
 
+function Test-NodeVersionOk([string]$verRaw) {
+  if (-not $verRaw) { return $false }
+  $clean = $verRaw.Trim().TrimStart('v')
+  $m = [regex]::Match($clean, '^(\d+)\.(\d+)')
+  if (-not $m.Success) { return $false }
+  $maj = [int]$m.Groups[1].Value
+  $min = [int]$m.Groups[2].Value
+  return ($maj -gt 22 -or ($maj -eq 22 -and $min -ge 13))
+}
+
+function Find-AntigravityExe([string]$HomeDir) {
+  foreach ($c in @(
+    (Join-Path $HomeDir 'AppData\Local\Programs\antigravity\Antigravity.exe'),
+    (Join-Path $HomeDir 'AppData\Local\Programs\Antigravity\Antigravity.exe'),
+    'C:\Program Files\antigravity\Antigravity.exe',
+    'C:\Program Files\Antigravity\Antigravity.exe'
+  )) {
+    if (Test-Path -LiteralPath $c) { return $c }
+  }
+  return $null
+}
+
 Write-Host '============================================================' -ForegroundColor Cyan
-Write-Host '  Antigravity Chat Manager v1.2.0 - Plugin Installer' -ForegroundColor Cyan
+Write-Host '  Antigravity Chat Manager v1.3.0 - Plugin Installer' -ForegroundColor Cyan
 Write-Host '============================================================' -ForegroundColor Cyan
 Write-Host ''
 
@@ -48,24 +76,51 @@ if ($Uninstall) {
 
 if (-not $pluginSrc -or -not (Test-Path -LiteralPath (Join-Path $pluginSrc 'dist\server.cjs'))) {
   Write-Host '[ERROR] Plugin files (antigravity-chat-manager\dist\server.cjs) not found beside this script.' -ForegroundColor Red
-  Write-Host '        Please extract the full AntigravityChatManager-1.1.0-installer.zip first.' -ForegroundColor Red
+  Write-Host '        Please extract the full AntigravityChatManager-1.3.0-installer.zip first.' -ForegroundColor Red
   Finish 1
 }
 
+# Auto-fix agy-node.cmd on Chinese / non-ASCII Windows usernames
+$agyNodeCmd = Join-Path $TargetHome 'AppData\Roaming\Antigravity\bin\agy-node.cmd'
+$agyExe = Find-AntigravityExe $TargetHome
+if (Test-Path -LiteralPath $agyNodeCmd) {
+  try {
+    $rawCmd = [IO.File]::ReadAllText($agyNodeCmd, [Text.UTF8Encoding]::new($false))
+    if ((($rawCmd -match '[^\x00-\x7F]') -or ($TargetHome -match '[^\x00-\x7F]')) -and ($rawCmd -notmatch '(?i)\bchcp\s+65001\b')) {
+      $targetExe = $agyExe
+      if (-not $targetExe) {
+        $em = [regex]::Match($rawCmd, '"([^"]*Antigravity\.exe)"')
+        if ($em.Success) { $targetExe = $em.Groups[1].Value }
+      }
+      if ($targetExe) {
+        if (-not (Test-Path -LiteralPath ($agyNodeCmd + '.bak'))) { Copy-Item -LiteralPath $agyNodeCmd -Destination ($agyNodeCmd + '.bak') -Force }
+        try { [IO.File]::SetAttributes($agyNodeCmd, [IO.FileAttributes]::Normal) } catch {}
+        $exeRef = if ($targetExe.StartsWith($TargetHome, [StringComparison]::OrdinalIgnoreCase)) { '%USERPROFILE%' + $targetExe.Substring($TargetHome.Length) } else { $targetExe }
+        $fixedCmd = "@echo off`r`nchcp 65001 >nul`r`nset ELECTRON_RUN_AS_NODE=1`r`n`"$exeRef`" %*`r`n"
+        $enc = if ($fixedCmd -match '[^\x00-\x7F]') { [Text.UTF8Encoding]::new($false) } else { [Text.Encoding]::ASCII }
+        [IO.File]::WriteAllText($agyNodeCmd, $fixedCmd, $enc)
+        try { [IO.File]::SetAttributes($agyNodeCmd, [IO.FileAttributes]::ReadOnly) } catch {}
+        Write-Host '[OK] Fixed non-ASCII path encoding in agy-node.cmd (locked read-only).' -ForegroundColor Green
+      }
+    }
+  } catch {}
+}
+
 $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
-if (-not $nodeCmd) {
-  Write-Host '[ERROR] Node.js not found on PATH.' -ForegroundColor Red
-  Write-Host '        Install Node.js 22.13+ from https://nodejs.org/ and re-run this installer.' -ForegroundColor Red
-  Finish 1
+$sysNodeOk = $false
+if ($nodeCmd) {
+  $nodeVerRaw = (& $nodeCmd.Source --version).Trim().TrimStart('v')
+  if (Test-NodeVersionOk $nodeVerRaw) {
+    $sysNodeOk = $true
+    Write-Host "[1/4] Node.js v$nodeVerRaw detected ($($nodeCmd.Source))" -ForegroundColor Green
+  } else {
+    Write-Host "[1/4] System Node.js v$nodeVerRaw (< 22.13) detected; sidecar uses Antigravity built-in Node 24, upgrade recommended for global MCP view." -ForegroundColor Yellow
+  }
+} elseif ($agyExe -or (Test-Path -LiteralPath $agyNodeCmd)) {
+  Write-Host '[1/4] Using Antigravity built-in Node.js runtime (no extra Node.js installation needed).' -ForegroundColor Green
+} else {
+  Write-Host '[1/4] Node.js not on PATH; proceeding with pure PowerShell setup (Antigravity 2.36+ bundles Node 24).' -ForegroundColor Yellow
 }
-$nodeVerRaw = (& $nodeCmd.Source --version).Trim().TrimStart('v')
-$parts = $nodeVerRaw.Split('.')
-$major = [int]$parts[0]; $minor = [int]$parts[1]
-if ($major -lt 22 -or ($major -eq 22 -and $minor -lt 13)) {
-  Write-Host "[ERROR] Node.js v$nodeVerRaw is too old. Node.js 22.13+ (built-in node:sqlite) is required." -ForegroundColor Red
-  Finish 1
-}
-Write-Host "[1/4] Node.js v$nodeVerRaw detected ($($nodeCmd.Source))" -ForegroundColor Green
 
 $agyCmd = Get-Command agy -ErrorAction SilentlyContinue
 if ($agyCmd) {
@@ -94,7 +149,8 @@ if ($agRunning -and $TargetHome -eq $env:USERPROFILE) {
   if (Test-Path -LiteralPath $cfgPath) {
     Copy-Item -LiteralPath $cfgPath -Destination ($cfgPath + '.bak-antigravity-chat-manager') -Force
   }
-  $mergeJs = @'
+  if ($nodeCmd) {
+    $mergeJs = @'
 const fs = require('node:fs');
 const p = process.argv[1];
 let cfg = {};
@@ -110,10 +166,21 @@ const tmp = p + '.tmp';
 fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2) + '\n', 'utf8');
 fs.renameSync(tmp, p);
 '@
-  & $nodeCmd.Source -e $mergeJs $cfgPath
-  if ($LASTEXITCODE -ne 0) {
-    Write-Host '[ERROR] Failed to update config.json. Your backup is at config.json.bak-antigravity-chat-manager.' -ForegroundColor Red
-    Finish 1
+    & $nodeCmd.Source -e $mergeJs $cfgPath
+  } else {
+    $obj = if (Test-Path -LiteralPath $cfgPath) {
+      $raw = (Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8).TrimStart([char]0xFEFF).Trim()
+      if ($raw) { $raw | ConvertFrom-Json } else { [pscustomobject]@{} }
+    } else { [pscustomobject]@{} }
+    if (-not $obj.PSObject.Properties['plugins']) { $obj | Add-Member -NotePropertyName 'plugins' -NotePropertyValue ([pscustomobject]@{}) }
+    if (-not $obj.plugins.PSObject.Properties['antigravity-chat-manager']) {
+      $obj.plugins | Add-Member -NotePropertyName 'antigravity-chat-manager' -NotePropertyValue ([pscustomobject]@{ enabled = $true })
+    } else { $obj.plugins.'antigravity-chat-manager' | Add-Member -NotePropertyName 'enabled' -NotePropertyValue $true -Force }
+    if (-not $obj.PSObject.Properties['sidecars']) { $obj | Add-Member -NotePropertyName 'sidecars' -NotePropertyValue ([pscustomobject]@{}) }
+    if (-not $obj.sidecars.PSObject.Properties['antigravity-chat-manager/native']) {
+      $obj.sidecars | Add-Member -NotePropertyName 'antigravity-chat-manager/native' -NotePropertyValue ([pscustomobject]@{ enabled = $true })
+    } else { $obj.sidecars.'antigravity-chat-manager/native' | Add-Member -NotePropertyName 'enabled' -NotePropertyValue $true -Force }
+    [IO.File]::WriteAllText($cfgPath, (($obj | ConvertTo-Json -Depth 12) + "`n"), [Text.UTF8Encoding]::new($false))
   }
   Write-Host '[OK] Plugin & Sidecar panel enabled in config.json.' -ForegroundColor Green
 }
@@ -131,7 +198,38 @@ if ($doLocalize) {
     Write-Host '[WARN] Antigravity is running; please close Antigravity or use the plugin menu "Antigravity 界面中文汉化" instead.' -ForegroundColor Yellow
   } elseif (Test-Path -LiteralPath $cliPath) {
     Write-Host '[i18n] Checking upstream Antigravity-Chinese-Localization release...' -ForegroundColor Cyan
-    & $nodeCmd.Source --no-warnings $cliPath --apply
+    if ($sysNodeOk) {
+      & $nodeCmd.Source --no-warnings $cliPath --apply
+    } elseif ($agyExe) {
+      $psi = New-Object System.Diagnostics.ProcessStartInfo
+      $psi.FileName = $agyExe
+      $psi.Arguments = "--no-warnings `"$cliPath`" --stage-only"
+      $psi.UseShellExecute = $false
+      $psi.RedirectStandardOutput = $true
+      $psi.CreateNoWindow = $true
+      $psi.Environment['ELECTRON_RUN_AS_NODE'] = '1'
+      $p = [System.Diagnostics.Process]::Start($psi)
+      $out = $p.StandardOutput.ReadToEnd()
+      $p.WaitForExit(120000) | Out-Null
+      $m = [regex]::Match($out, 'ACM_STAGE_JSON=(\{[^\r\n]+\})')
+      if ($m.Success) {
+        $info = $m.Groups[1].Value | ConvertFrom-Json
+        Start-Sleep -Milliseconds 400
+        try {
+          if (-not (Test-Path -LiteralPath $info.backupPath)) { Copy-Item -LiteralPath $info.asarPath -Destination $info.backupPath -Force }
+          $tmpSwap = $info.asarPath + '.acm-new'
+          Copy-Item -LiteralPath $info.stagedAsar -Destination $tmpSwap -Force
+          Move-Item -LiteralPath $tmpSwap -Destination $info.asarPath -Force
+          $finalHash = (Get-FileHash -LiteralPath $info.asarPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($finalHash -ne $info.expectedSha256) { Copy-Item -LiteralPath $info.backupPath -Destination $info.asarPath -Force; throw 'Checksum mismatch' }
+          Write-Host "[i18n] Applied Antigravity Chinese localization v$($info.version) successfully!" -ForegroundColor Green
+        } finally {
+          if ($info.stageDir -and (Test-Path -LiteralPath $info.stageDir)) { Remove-Item -LiteralPath $info.stageDir -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+      }
+    } else {
+      Write-Host '[WARN] Neither Node.js 22.13+ nor Antigravity.exe found; you can apply localization anytime from inside the plugin menu.' -ForegroundColor Yellow
+    }
   }
 }
 

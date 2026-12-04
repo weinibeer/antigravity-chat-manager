@@ -17,10 +17,10 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Google%20Antigravity-v2.37.0%20Verified-0f766e?style=flat-square" alt="Antigravity v2.37.0 Verified" />
+  <img src="https://img.shields.io/badge/Google%20Antigravity-v2.36--v2.38%20Verified-0f766e?style=flat-square" alt="Antigravity v2.36-v2.38 Verified" />
   <a href="https://github.com/weinibeer/antigravity-chat-manager/actions/workflows/ci.yml"><img src="https://github.com/weinibeer/antigravity-chat-manager/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-0284c7?style=flat-square" alt="Windows | macOS | Linux" />
-  <img src="https://img.shields.io/badge/Node.js-%E2%89%A522.13-339933?style=flat-square" alt="Node 22.13+" />
+  <img src="https://img.shields.io/badge/Node.js-Zero%20Install%20(Uses%20Bundled%20Node%2024)-339933?style=flat-square" alt="No separate Node install required on Antigravity 2.36+" />
   <img src="https://img.shields.io/badge/Tokens%20Used-0%20(100%25%20Local)-2563eb?style=flat-square" alt="Zero Token Burn" />
   <img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="MIT License" />
 </p>
@@ -39,16 +39,16 @@ Long AI coding and research sessions rarely move in a straight line. You try App
 
 ## Key Features
 
-- **🈶 Optional One-Click Antigravity Chinese UI Localization & 1-Click Restore**:
+- **🈶 Optional One-Click Antigravity Chinese UI Localization & 1-Click Restore (with Optional Cross-Version Force Apply)**:
   - Accessible anytime from the plugin's **`···` menu → "Antigravity Chinese UI Patch (CN)"** (as well as an opt-in checkbox in the Windows `.exe` installer and `--localize-zh` CLI flag).
-  - Powered by [`antigravity-cn-community/Antigravity-Chinese-Localization`](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (MIT). Reads your exact local `app.asar` version, queries upstream GitHub Releases live (automatically honoring Windows system proxies), enforces **strict exact version match + `SHA256SUMS.txt` verification + automatic pristine backup (`app.asar.bak.<version>`) + Job-safe detached swap & restart**, and provides **1-click restore to original English** (strictly opt-in; zero host binaries bundled).
+  - Powered by [`antigravity-cn-community/Antigravity-Chinese-Localization`](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (MIT). Reads your exact local `app.asar` version, queries upstream GitHub Releases live (automatically honoring Windows system proxies and `AllSigned` PowerShell policies), verifies `SHA256SUMS.txt`, backs up the pristine `app.asar.bak.<version>`, and restarts cleanly. Requires an exact version match by default, and offers an **explicit secondary risk-confirmation checkbox to optionally force-apply the latest upstream patch** when Antigravity updates ahead of upstream — with **1-click cross-version restore to original English** anytime (zero host binaries bundled).
 - **⚡ One-Click Instant Fork & Visual Turn Picker**:
   - Hit **`⚡`** in the active session bar to fork from the latest completed turn in a single click.
   - Or click **`Branch`** to pick any exact historical turn from a visual timeline (`By AI Reply` or `By My Prompt`), optionally name the branch, jot down its goal, and auto-open the new session immediately.
 - **📄 One-Click Chat Export to Markdown**:
   - Export a **single conversation**, an entire **branch subtree**, or a **whole project archive** (with auto-generated Mermaid topology + branch goals/outcomes + full User/AI transcript) via Copy, `.md` Download, or atomic Save to plugin `exports/`.
-- **🔍 Full-Project Transcript Full-Text Search (`Body`)**:
-  - Toggle **`Body`** in the search bar to scan every `transcript.jsonl` in the active project locally with zero token burn, returning highlighted context snippets that jump straight into the branch's read-only Chat Preview.
+- **🔍 Full-Project Transcript Full-Text Search (`Body`) + Right-Click Jump & Fork**:
+  - Toggle **`Body`** in the search bar to scan every `transcript.jsonl` in the active project locally with zero token burn, returning highlighted context snippets. Click any hit to center message `#N` in Chat Preview (even in 100+ message chats); **double-click or right-click any hit** to open the conversation directly in the main window, copy a `Ctrl+F` locate snippet, or **fork directly from that matched turn/prompt** across any same-project conversation.
 - **🩺 Context Health Meter & Anti-Compaction Clean Handoff**:
   - Inspect turns, messages, tool calls, and context size (`Healthy` / `Heavy` / `Compaction Risk`, reading Antigravity 2.37+ native token telemetry when present) inside the **`Notes | Preview`** detail tabs — and generate an editable **Clean Context Handoff** prompt in 1 click to start fresh without mid-turn Auto-Compaction or rule drift (never auto-sent).
 - **🗺️ Interactive Branch Graph + Mermaid / SVG Export**:
@@ -90,11 +90,11 @@ Long AI coding and research sessions rarely move in a straight line. You try App
 
 | Platform / Runtime | Status | Details |
 | --- | --- | --- |
-| **Google Antigravity** | **v2.36+ (Verified on v2.37.0)** | Tested end-to-end on latest **Antigravity v2.37.0** (MCP Apps, Sidecars, RFC3339Nano timestamps, native token telemetry, Chinese UI bridge) |
-| **Windows 10 / 11** | ✅ **Verified** | Full desktop & VM E2E verified; includes **`AntigravityChatManager-1.2.0-Setup.exe`** wizard + `INSTALL.bat` |
+| **Google Antigravity** | **v2.36–v2.38 (Verified on v2.38.0)** | Tested end-to-end on **Antigravity v2.37–v2.38** (MCP Apps, Sidecars, RFC3339Nano timestamps, native token telemetry, Chinese UI bridge) |
+| **Windows 10 / 11** | ✅ **Verified** | Verified on standard, CJK-username, and `AllSigned` PowerShell Windows setups; includes **`AntigravityChatManager-1.3.0-Setup.exe`** wizard + `INSTALL.bat` |
 | **Linux** | ✅ **Supported** | 100% pure cross-platform Node.js (`node:sqlite`, `~/.gemini/`); automated CI passes on `ubuntu-latest`; includes `install.sh` |
 | **macOS** | ✅ **Supported** | Same cross-platform Node.js runtime & `~/.gemini/` layout; includes `install.sh` (community desktop testing welcome) |
-| **Node.js** | **≥ 22.13** | Uses Node's built-in `node:sqlite` (zero native C++ compilation) |
+| **Node.js** | **Zero Install (or ≥ 22.13)** | Uses Antigravity's built-in Node 24 (`node:sqlite`) out of the box; standalone CLI/dev requires Node `≥ 22.13` |
 
 ---
 
@@ -103,20 +103,21 @@ Long AI coding and research sessions rarely move in a straight line. You try App
 ### Option 1: Windows `.exe` Installer Walkthrough (Recommended for Windows)
 
 **Prerequisites**
-- **Google Antigravity** `v2.36+` (verified on latest `v2.37.0`)
-- **Node.js `22.13+`** installed and available on your system `PATH` ([nodejs.org](https://nodejs.org/), uses built-in `node:sqlite`)
+- **Google Antigravity** `v2.36+` (verified on `v2.37–v2.38`)
+- **No separate Node.js install required**: Antigravity bundles Node 24 with `node:sqlite` out of the box (if you already have standalone Node.js on `PATH`, ensure it is `22.13+`)
 
 **Step-by-Step Installation**
-1. **Download the installer**: Go to [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) and download **`AntigravityChatManager-1.2.0-Setup.exe`** (compiled reproducibly by GitHub Actions; you can optionally verify its SHA-256 hash against `SHA256SUMS.txt`).
+1. **Download the installer**: Go to [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) and download **`AntigravityChatManager-1.3.0-Setup.exe`** (compiled reproducibly by GitHub Actions; you can optionally verify its SHA-256 hash against `SHA256SUMS.txt`).
 2. **Quit Google Antigravity first** *(recommended)*: Close Antigravity completely so the installer can safely enable the right-side Sidecar panel in `config.json` without conflicting with live app settings.
-3. **Run the installer**: Double-click **`AntigravityChatManager-1.2.0-Setup.exe`** (**no admin / UAC required**).
+3. **Run the installer**: Double-click **`AntigravityChatManager-1.3.0-Setup.exe`** (**no admin / UAC required**; works even under Windows `AllSigned` PowerShell execution policies).
    - *SmartScreen notice*: Because this is an unsigned indie open-source `.exe`, Windows SmartScreen may show "Windows protected your PC" on first run — click **More info → Run anyway** (or use Option 2's script installer below).
 4. **Complete the setup wizard**:
    - Accept the MIT license (`I accept the agreement`) → optionally check **"Also install Antigravity Chinese UI patch"** (unchecked by default, powered by [`Antigravity-Chinese-Localization`](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)) → click **Next** → **Install** → **Finish**.
    - What it does automatically:
      - Installs plugin files to `%USERPROFILE%\.gemini\config\plugins\antigravity-chat-manager`
      - Creates a backup at `%USERPROFILE%\.gemini\config\config.json.bak-antigravity-chat-manager` and enables both `antigravity-chat-manager` and `antigravity-chat-manager/native` (Sidecar)
-     - Checks whether Node.js `22.13+` is available on `PATH` and warns if an upgrade is needed
+     - **Non-ASCII Windows Username Fix**: Automatically repairs `%APPDATA%\Antigravity\bin\agy-node.cmd` to pure ASCII (`chcp 65001` + `%USERPROFILE%\...`) and locks it `ReadOnly` (with `.bak` backup) so sidecars do not crash with `exit status 1` on CJK/Unicode Windows accounts
+     - Recognizes either system Node `22.13+` or Antigravity's built-in Node 24 runtime
      - Registers a standard Windows uninstaller under **Settings → Apps → Installed apps**
 5. **Open Antigravity and start using both views**:
    - **Global full-page view**: Click **Plugins → Antigravity Chat Manager** in the left sidebar.
@@ -133,7 +134,7 @@ Long AI coding and research sessions rarely move in a straight line. You try App
 
 ### Option 2: Cross-Platform Script Installer (`installer.zip`)
 
-Download **`AntigravityChatManager-1.2.0-installer.zip`** from [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) and extract it:
+Download **`AntigravityChatManager-1.3.0-installer.zip`** from [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest) and extract it:
 
 - **Windows**: Double-click **`INSTALL.bat`** (uninstall via `UNINSTALL.bat`; optionally prompts to apply Chinese UI patch).
 - **macOS / Linux**: Run inside the extracted folder:
@@ -146,7 +147,7 @@ Fully quit and restart **Google Antigravity** after installing.
 
 ### Option 3: Standard Plugin ZIP (`agy` CLI)
 
-Download **`AntigravityChatManager-1.2.0-plugin.zip`** from [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest), extract it, and run inside the `antigravity-chat-manager/` folder:
+Download **`AntigravityChatManager-1.3.0-plugin.zip`** from [GitHub Releases](https://github.com/weinibeer/antigravity-chat-manager/releases/latest), extract it, and run inside the `antigravity-chat-manager/` folder:
 
 ```bash
 # Optional runtime check on Windows
@@ -173,7 +174,7 @@ npm run build
 npm run package
 ```
 
-Ready-to-distribute archives (`AntigravityChatManager-1.2.0-installer.zip`, `AntigravityChatManager-1.2.0-plugin.zip`) and `SHA256SUMS.txt` are written to `release/`.
+Ready-to-distribute archives (`AntigravityChatManager-1.3.0-installer.zip`, `AntigravityChatManager-1.3.0-plugin.zip`) and `SHA256SUMS.txt` are written to `release/`.
 
 ---
 
@@ -229,7 +230,7 @@ flowchart LR
 ```bash
 npm ci          # Install dev/build dependencies
 npm run build   # Bundle MCP server, sidecar, and single-file UI with esbuild
-npm test        # Run all 52 unit, transactional, MCP, localization, and Playwright UI tests
+npm test        # Run all unit, transactional, MCP, search, localization, and Playwright UI tests
 npm run package # Build cross-platform release ZIPs + SHA256SUMS.txt
 ```
 

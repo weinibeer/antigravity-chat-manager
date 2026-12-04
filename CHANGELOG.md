@@ -2,6 +2,17 @@
 
 All notable changes to **Antigravity Chat Manager** are documented here.
 
+## [1.3.0] - 2026-12-04
+
+### Highlights
+- **Windows Chinese-Username Sidecar Crash Auto-Fix (`agy-node.cmd` ReadOnly Lock)**: Automatically backs up and repairs `%APPDATA%\Antigravity\bin\agy-node.cmd` to pure ASCII (`chcp 65001 >nul` + `%USERPROFILE%\...`) and locks it `ReadOnly` during `Setup.exe` / `INSTALL.bat` so Antigravity does not overwrite it back to mojibake UTF-8 on restart (fixes `sidecar process failed: exit status 1` on Windows accounts containing CJK/non-ASCII characters).
+- **Windows `AllSigned` PowerShell Policy Compatibility**: Both `Setup.exe`'s post-install runner and the detached Chinese UI localization swapper now invoke UTF-8 PowerShell via `-Command` / UTF-16LE `-EncodedCommand` script blocks instead of `-File`, preventing silent aborts on systems with strict `AllSigned` execution policies and preserving non-ASCII paths losslessly.
+- **Zero Extra System Node.js Required on Antigravity 2.36+**: Installers (`Setup.exe`, `install.ps1`, `install.sh`) now detect Antigravity's built-in Node 24 runtime (`ELECTRON_RUN_AS_NODE=1` with native `node:sqlite`), eliminating false-alarm Node 22.13+ warnings and supporting `--stage-only` localization without installing standalone Node.js.
+- **Optional Cross-Version Force Localization + Cross-Version 1-Click Restore**: When Antigravity auto-updates ahead of upstream [`Antigravity-Chinese-Localization`](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (e.g., local `v2.38.0` vs upstream `v2.37.0`), the localization dialog now presents an explicit risk warning and a secondary confirmation checkbox allowing users to optionally force-apply the latest SHA256-verified upstream patch — while preserving the pristine backup (`app.asar.bak.<originalVersion>`) and enabling 1-click cross-version restore back to original English.
+- **Full-Text Search Hit Right-Click: Main Window Switch, Exact `#N` Preview Jump & Point-in-Time Fork**:
+  - Right-clicking (or double-clicking) any full-text search hit now puts **Open conversation in main window (`#N`)** first for non-active conversations (passing forward-compatible `{ stepIndex }` to `toggleConversation`), immediately centers & highlights message `#N` in the Chat Preview window (even in 100+ message chats), and supports **Fork from here** directly on any same-project conversation without leaving the search results.
+  - Replaced `scrollIntoView()` with container-scoped `scrollInsidePane()` and targeted scroll listeners so smooth scrolling never detaches right-click context menus.
+
 ## [1.2.0] - 2026-12-03
 
 ### Highlights

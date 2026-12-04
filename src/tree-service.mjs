@@ -62,11 +62,14 @@ export const treeTools = new Map([
   ['tree_bulk_undo_apply', 'Undo latest batch branch status edit', { project, token }, false,
     (s, data) => s.applyUndoStatus(data.project, data.token)],
   // v1.1.0 local zero-token conversation intelligence tools
-  ['tree_chat_preview', 'Read local conversation transcript preview and context health', { id: nativeId }, true,
+  ['tree_chat_preview', 'Read local conversation transcript preview and context health', {
+    id: nativeId,
+    focusNumber: z.number().int().positive().max(100000).optional(),
+  }, true,
     (s, data, ctx) => {
       const row = s.state().rows.find((r) => r.id === data.id && r.available !== false);
       if (!row) throw new ActionError('history_missing');
-      try { return previewChat(ctx.home, data.id); }
+      try { return previewChat(ctx.home, data.id, { focusNumber: data.focusNumber }); }
       catch (err) { throw new ActionError(['history_limit', 'history_busy'].includes(err.message) ? err.message : 'history_missing'); }
     }],
   ['tree_chat_search', 'Full-text search across project conversation transcripts', {
@@ -112,18 +115,21 @@ export const treeTools = new Map([
     expectedVersion: z.string().min(1).max(64),
     expectedSha256: z.string().regex(/^[0-9a-f]{64}$/),
     confirm: z.literal(true),
+    forceVersionMismatch: z.boolean().optional(),
     customPath: z.string().max(512).optional(),
   }, false, async (_s, data, ctx) => {
     const customPath = data?.customPath?.trim() || undefined;
+    const force = Boolean(data?.forceVersionMismatch);
     const local = ctx.i18n.detect({ home: ctx.home, ...(customPath ? { overrideResourcesDir: customPath } : {}) });
     if (!local?.found) throw new ActionError('i18n_install_not_found');
     if (local.version !== data.expectedVersion) throw new ActionError('i18n_version_mismatch');
     const checked = await ctx.i18n.check(local);
-    if (!checked?.matched) throw new ActionError(checked?.status || 'i18n_not_ready');
+    const canProceed = Boolean(checked?.matched) || (force && checked?.status === 'version_mismatch' && Boolean(checked?.canForceApply));
+    if (!canProceed) throw new ActionError(checked?.status || 'i18n_not_ready');
     if (checked.alreadyLocalized) return { alreadyLocalized: true, version: local.version };
     if (checked.expectedSha256 !== data.expectedSha256) throw new ActionError('i18n_checksum_mismatch');
     let downloaded;
-    try { downloaded = await ctx.i18n.download(checked, { home: ctx.home }); }
+    try { downloaded = await ctx.i18n.download(checked, { home: ctx.home, forceVersionMismatch: force }); }
     catch (err) { throw new ActionError(err?.message?.startsWith('i18n_') ? err.message : 'i18n_download_failed'); }
     try {
       const launched = ctx.i18n.swap({
@@ -134,7 +140,11 @@ export const treeTools = new Map([
         stageDir: downloaded.stageDir,
         home: ctx.home,
       });
-      return { launched: true, mode: 'install', version: local.version, backupPath: launched.backupPath, logPath: launched.logPath };
+      return {
+        launched: true, mode: 'install', version: local.version,
+        patchTag: checked.releaseTag, forced: force,
+        backupPath: launched.backupPath, logPath: launched.logPath,
+      };
     } catch (err) {
       throw new ActionError(err?.message?.startsWith('i18n_') ? err.message : 'i18n_swap_failed');
     }
@@ -150,8 +160,10 @@ export const treeTools = new Map([
     if (local.version !== data.expectedVersion) throw new ActionError('i18n_version_mismatch');
     if (!local.backupExists) throw new ActionError('i18n_backup_missing');
     try {
-      const launched = ctx.i18n.swap({ mode: 'restore', localInfo: local, home: ctx.home });
-      return { launched: true, mode: 'restore', version: local.version, logPath: launched.logPath };
+      const launched = ctx.i18n.swap({
+        mode: 'restore', localInfo: local, home: ctx.home, allowCrossVersionRestore: true,
+      });
+      return { launched: true, mode: 'restore', version: local.backupVersion || local.version, logPath: launched.logPath };
     } catch (err) {
       throw new ActionError(err?.message?.startsWith('i18n_') ? err.message : 'i18n_restore_failed');
     }
